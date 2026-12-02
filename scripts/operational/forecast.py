@@ -60,8 +60,8 @@ def main():
     n_preoptim = 5000
     n_sample = 250
     n_tune = 250
-    sigma_grw = 0.20
-    sigma_grw_US = 0.15
+    sigma_grw = 0.15
+    sigma_grw_US = 0.10
 
     ## load the model-structural parameters and training metadata
     with open(os.path.join(training_folder, "model_config.json"), "r") as f:
