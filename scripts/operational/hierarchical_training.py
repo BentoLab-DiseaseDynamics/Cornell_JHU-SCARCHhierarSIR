@@ -53,10 +53,10 @@ def main():
     a_garch = 0.0
     b_garch = 0.0
     omega = 0.001
-    phi = 0.275   # decay response AR(2) closest to AR(1) with phi = 0.5
+    phi = 0.50   # decay response AR(2) closest to AR(1) with phi = 0.5
     beta = 0.455
     gamma = 1/3.5
-    n_basis = 19
+    n_basis = 20
     n_modifiers = 35
     modifier_length = 7
     start_simulation = -21 # (Sept 1)
@@ -67,13 +67,13 @@ def main():
     n_observations = 39             # run last week of may
     seasons = ['2023-2024', '2024-2025', '2025-2026']
     ## sampling effort
-    n_sample = 250
-    n_burn = 750
+    n_sample = 2
+    n_burn = 2
     target_accept = 0.95
     n_preoptim = 5000
-    training_name = f'exclude_None-a_garch_{a_garch}-phi_{phi}-omega_{omega}-targetaccept_{target_accept}'
+    training_name = f'test_revision'
     ## use previous sampling
-    find_new_map = False
+    find_new_map = True
 
     ## save model-structural parameters and training metadata
     output_folder = os.path.join(abs_dir, f'../../data/interim/calibration/hierarchical-training/{training_name}')
@@ -332,8 +332,7 @@ def main():
     print('\nmaking traceplots\n')
 
     # Generate traces
-    variables2plot = [
-                    'alpha_inv',                                                                                                                            # overdispersion
+    variables2plot = [                                                                                                                       # overdispersion
                     'rho_global', 'log_rho_global_mean', 'log_rho_global_sd', 'log_rho_state_sd', 'rho_state', 'log_rho_season_sd', 'rho_season', 'rho',    # rho
                     'fI_global', 'log_fI_global_mean', 'log_fI_global_sd', 'log_fI_state_sd', 'fI_state', 'log_fI_season_sd', 'fI_season', 'fI',            # fI
                     'fR_global', 'logit_fR_global_mean', 'logit_fR_global_sd', 'logit_fR_state_sd', 'fR_state', 'logit_fR_season_sd', 'fR_season', 'fR',    # fR
@@ -377,9 +376,9 @@ def main():
 
     print('\nmaking posterior predictive visualisations\n')
 
-    # forestplot of alpha_inv
+    # forestplot of w_sigma
     fig,ax=plt.subplots(figsize=(8.3/3*2, 11.7))
-    samples = trace.posterior['alpha_inv'].stack(sample=("chain", "draw"))
+    samples = trace.posterior['w_sigma'].stack(sample=("chain", "draw"))
     # compute median and 50% & 95% HDI
     median = samples.median(dim="sample").values
     hdi = arviz.hdi(samples, prob=0.95, dim="sample")
@@ -401,12 +400,12 @@ def main():
     ax.set_yticks(y)
     ax.set_yticklabels(states)
     ax.invert_yaxis()
-    ax.set_title(r"$1/\alpha_i$ by U.S. state or territory", fontsize=12)
+    ax.set_title(r"$\sigma_{w,i}$ by U.S. state or territory", fontsize=12)
     # cleanup
     ax.spines['top'].set_visible(False)
     ax.spines['right'].set_visible(False)
     plt.tight_layout()
-    plt.savefig(os.path.join(output_folder,f'traces/forestplot-alpha_inv.pdf'))
+    plt.savefig(os.path.join(output_folder,f'traces/forestplot-sigma_w.pdf'))
     plt.close()
 
 
@@ -562,7 +561,7 @@ def main():
                             color='green', alpha=0.15)
             
             # within-season delta_beta, z, sigma2, eps
-            for j, par in enumerate(['delta_beta', 'z', 'sigma2', 'eps']):
+            for j, par in enumerate(['delta_beta', 'z', 'eps', 'w']):
                 ax[j+1].plot(modifier_dates, trace.posterior[par].median(dim=['chain', 'draw']).values[:,i,s], color='black', linewidth=0.5)
                 ax[j+1].fill_between(modifier_dates,
                         trace.posterior[par].quantile(dim=['chain', 'draw'], q=0.025).values[:,i,s],
@@ -604,7 +603,6 @@ def main():
 
     # state parameters
     state_params = [
-        "alpha_inv",
         "rho_state",
         "fI_state",
         "fR_state",

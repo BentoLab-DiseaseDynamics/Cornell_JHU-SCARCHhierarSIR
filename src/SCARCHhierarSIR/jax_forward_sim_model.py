@@ -333,7 +333,7 @@ def ar_garch_scan(eta, phi, omega, a_garch, b_garch):
 ## Combine all parts into one jax-function and jit it ##
 ########################################################
 
-def forward_sim_jax(eta, phi, omega, a_garch, b_garch, delta_beta_state_mean, rho, fI, fR, args_static):
+def forward_sim_jax(eta, phi, omega, a_garch, b_garch, w, delta_beta_state_mean, rho, fI, fR, args_static):
     """
     Complete JAX forward simulation model.
 
@@ -359,7 +359,7 @@ def forward_sim_jax(eta, phi, omega, a_garch, b_garch, delta_beta_state_mean, rh
     z, sigma2, eps = ar_garch_scan(eta=eta, phi=phi, omega=omega, a_garch=a_garch, b_garch=b_garch) # shape: (modifier, season, state)
 
     # 2. Construct modifier
-    delta_beta = z + delta_beta_state_mean[:, None, :]
+    delta_beta = delta_beta_state_mean[:, None, :] + z + w 
 
     # 3. Convert modifier to daily values
     delta_beta_daily = make_delta_beta_daily_batched(delta_beta=delta_beta, duration=modifier_length, t0=t0, t1=t1)

@@ -16,7 +16,7 @@ import jax
 import numpyro
 import jax.numpy as jnp
 import numpyro.distributions as dist
-from SCARCHhierarSIR.numpyro_utils import  WeightedNB
+from SCARCHhierarSIR.numpyro_utils import  WeightedNB, WeightedPoisson
 from SCARCHhierarSIR.jax_forward_sim_model import forward_sim_jax
 
 
@@ -54,6 +54,8 @@ training_RV_dims = {
     "delta_beta_state_mean": ["modifier", "state"],
 
     # modifier trajectories
+    "w_sigma": ["state"],
+    "w": ["modifier", "season", "state"],
     "z": ["modifier", "season", "state"],
     "delta_beta": ["modifier", "season", "state"],
     "sigma2": ["modifier", "season", "state"],
@@ -63,8 +65,6 @@ training_RV_dims = {
     "H": ["season", "state", "observation"],
 
     # observation model
-    "alpha_inv": ["state"],
-    "alpha": ["state"],
     "data": ["season", "state", "observation"]
 }
 
@@ -200,13 +200,21 @@ def training_model(data, weights, adj, phi, omega, a_garch, b_garch, spline_basi
     numpyro.deterministic("delta_beta_state_mean", delta_beta_state_mean)
 
     # ============================================================
-    # AR(1) - GARCH(1,1)
+    # z: persistent transmission shocks
     # ============================================================
 
     numpyro.deterministic("phi", phi)
     numpyro.deterministic("a_garch", a_garch)
     numpyro.deterministic("b_garch", b_garch)
     omega = numpyro.deterministic("omega", omega)
+
+    # ============================================================
+    # w: idd transmission shocks
+    # ============================================================
+
+    w_sigma = numpyro.sample("w_sigma", dist.HalfNormal(0.01/2).expand([n_states]))
+    w_raw = numpyro.sample("w_raw", dist.Normal(0, 1).expand([n_modifiers, n_seasons, n_states]))
+    w = numpyro.deterministic("w", w_sigma * w_raw)
 
     # ============================================================
     # Forward simulation
@@ -218,6 +226,7 @@ def training_model(data, weights, adj, phi, omega, a_garch, b_garch, spline_basi
         omega,
         a_garch,
         b_garch,
+        w,
         delta_beta_state_mean,
         rho,
         fI,
@@ -229,17 +238,14 @@ def training_model(data, weights, adj, phi, omega, a_garch, b_garch, spline_basi
     numpyro.deterministic("z", z_raw)
     numpyro.deterministic("sigma2", sigma2_raw)
     numpyro.deterministic("eps", eps_raw)
-    numpyro.deterministic("delta_beta", z_raw + delta_beta_state_mean[:, None, :])
+    numpyro.deterministic("delta_beta", delta_beta_state_mean[:, None, :] + z_raw + w)
 
 
     # ============================================================
     # Observation model
     # ============================================================
 
-    alpha_inv = numpyro.sample("alpha_inv", dist.HalfNormal(0.003/3).expand([n_states]))
-    alpha = numpyro.deterministic("alpha", 1.0/alpha_inv)
-
-    numpyro.sample("data", WeightedNB(mu=H, alpha=alpha, weights=weights), obs=data if data is not None else None)
+    numpyro.sample("data", WeightedPoisson(mu=H, weights=weights), obs=data if data is not None else None)
 
     pass
 

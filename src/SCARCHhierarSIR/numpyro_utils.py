@@ -249,6 +249,94 @@ class WeightedNB(dist.Distribution):
         return nb_dist.sample(key, sample_shape=sample_shape)
 
 
+###################################
+## Tempered Poisson distribution ##
+###################################
+
+
+class WeightedPoisson(dist.Distribution):
+    """
+    Weighted Poisson distribution with a mean (rate) parameterization.
+
+    This distribution evaluates the log-probability using a Poisson
+    distribution and applies observation-specific weights to the
+    resulting pointwise log-probabilities. The weights therefore temper the
+    contribution of individual observations to the log-likelihood but do
+    not affect posterior-predictive sampling.
+
+
+    Parameters
+    ----------
+    mu : jax.numpy.ndarray
+        Rate parameter of the Poisson distribution. Expected shape is
+        ``(n_seasons, n_states, n_observations)``.
+
+    weights : jax.numpy.ndarray
+        Observation-specific weights used to temper the log-probability.
+        Expected shape is ``(n_seasons, n_states, n_observations)``.
+
+    validate_args : bool, optional
+        Whether to validate distribution arguments.
+    """
+
+    support = dist.constraints.nonnegative_integer
+
+    def __init__(self, mu, weights, validate_args=None):
+        self.mu = mu
+        self.weights = weights
+
+        # Batch shape must match the shape of the data
+        super().__init__(batch_shape=mu.shape, validate_args=validate_args)
+
+    def log_prob(self, value):
+
+        # Align axes
+        v_aligned = jnp.moveaxis(value, 1, -1)
+        mu_aligned = jnp.moveaxis(self.mu, 1, -1)
+        w_aligned = jnp.moveaxis(self.weights, 1, -1)
+
+        # Record which observations have an unsafe rate
+        unsafe_mu = mu_aligned <= 0
+
+        # Evaluate the Poisson log-probability using the original mu
+        pointwise_logp = dist.Poisson(rate=mu_aligned).log_prob(v_aligned)
+
+        # Apply weights
+        weighted_logp_aligned = w_aligned * pointwise_logp
+
+        # Redact ONLY observations for which the original mu was unsafe
+        weighted_logp_aligned = jnp.where(
+            unsafe_mu,
+            0.0,
+            weighted_logp_aligned,
+        )
+
+        # Restore original axis ordering
+        return jnp.moveaxis(weighted_logp_aligned, -1, 1)
+
+    def sample(self, key, sample_shape=()):
+        """
+        Generate samples from the underlying Poisson distribution.
+
+        The observation weights are not applied when sampling. They are
+        used only to temper the likelihood during inference.
+
+        Parameters
+        ----------
+        key : jax.random.PRNGKey
+            JAX random number generator key used for sampling.
+
+        sample_shape : tuple, optional
+            Shape of the leading sample dimensions to generate.
+
+        Returns
+        -------
+        jax.numpy.ndarray
+            Samples from the Poisson distribution with shape
+            ``sample_shape + (n_seasons, n_states, n_observations)``.
+        """
+        return dist.Poisson(rate=self.mu).sample(key, sample_shape=sample_shape)
+
 
 ###########################
 ## Geometric Random Walk ##
