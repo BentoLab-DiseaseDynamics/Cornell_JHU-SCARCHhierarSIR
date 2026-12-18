@@ -8,7 +8,7 @@ Copyright (c) 2026 T.W. Alleman
 Licensed under CC BY-NC-SA 4.0
 """
 
-nuts_progress_bar = False
+nuts_progress_bar = True
 n_chains = 4
 
 # Suppress the specific UserWarning from JAX regarding int64 truncation
@@ -51,7 +51,7 @@ def main():
     # global parameters go here
     ## model-structural
     sigma = 0.03
-    phi = 0.50   # decay response AR(2) closest to AR(1) with phi = 0.5
+    phi = 0.40   # decay response AR(2) closest to AR(1) with phi = 0.5
     beta = 0.455
     gamma = 1/3.5
     n_basis = 20
@@ -65,8 +65,8 @@ def main():
     n_observations = 39             # run last week of may
     seasons = ['2023-2024', '2024-2025', '2025-2026']
     ## sampling effort
-    n_sample = 2
-    n_burn = 2
+    n_sample = 100
+    n_burn = 250
     target_accept = 0.95
     n_preoptim = 5000
     training_name = f'test_revision'
