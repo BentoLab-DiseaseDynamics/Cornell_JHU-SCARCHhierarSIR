@@ -271,6 +271,10 @@ def get_NHSN_HRD_data(
         df = df[["date", "fips_state", "influenza admissions"]]
         ## trim bottom temporally
         df = df[df["date"] > start_calibration]
+        ## extend bottom temporally 
+        new_dates = pd.date_range(start=start_calibration+timedelta(days=1), end=df['date'].max(), freq='W-SAT')
+        full_idx = pd.MultiIndex.from_product([new_dates, df['fips_state'].unique()], names=['date', 'fips_state'])
+        df = df.set_index(['date', 'fips_state']).reindex(full_idx).sort_index().groupby(level='fips_state').bfill().reset_index()
         ## Backward fill per state (Happens first week of season 2024-2025 in 3 states)
         df["influenza admissions"] = (df.groupby("fips_state")["influenza admissions"].bfill())
 
