@@ -65,7 +65,7 @@ def main():
     stepsize = 3.5
     ## temporal extent of training
     n_observations = 39             # run last week of may
-    seasons = ['2023-2024', '2024-2025', '2025-2026']
+    seasons = ['2022-2023', '2023-2024', '2024-2025', '2025-2026']
     ## sampling effort
     n_sample = 250
     n_burn = 750
