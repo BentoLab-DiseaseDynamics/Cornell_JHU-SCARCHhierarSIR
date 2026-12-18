@@ -58,7 +58,6 @@ training_RV_dims = {
     "w": ["modifier", "season", "state"],
     "z": ["modifier", "season", "state"],
     "delta_beta": ["modifier", "season", "state"],
-    "sigma2": ["modifier", "season", "state"],
     "eps": ["modifier", "season", "state"],
 
     # simuation output
@@ -69,7 +68,7 @@ training_RV_dims = {
 }
 
 
-def training_model(data, weights, adj, phi, omega, a_garch, b_garch, spline_basis, args_static, n_states, n_seasons, n_modifiers):
+def training_model(data, weights, adj, phi, sigma, spline_basis, args_static, n_states, n_seasons, n_modifiers):
     
     # ============================================================
     # Ascertainment: rho
@@ -180,7 +179,7 @@ def training_model(data, weights, adj, phi, omega, a_garch, b_garch, spline_basi
     L_Q_shocks = jnp.linalg.cholesky(Q_shocks)
     L_cov_shocks = jnp.linalg.solve(L_Q_shocks, I)
 
-    # spatially correlate shocks
+    # spatially correlate AR(2) shocks
     eta_raw = numpyro.sample("eta_raw", dist.Normal(0, 1).expand([n_modifiers - 1, n_seasons, n_states]))
     eta = jnp.einsum("ij,tsj->tsi", L_cov_shocks, eta_raw)
 
@@ -204,9 +203,7 @@ def training_model(data, weights, adj, phi, omega, a_garch, b_garch, spline_basi
     # ============================================================
 
     numpyro.deterministic("phi", phi)
-    numpyro.deterministic("a_garch", a_garch)
-    numpyro.deterministic("b_garch", b_garch)
-    omega = numpyro.deterministic("omega", omega)
+    sigma = numpyro.deterministic("sigma", sigma)
 
     # ============================================================
     # w: idd transmission shocks
@@ -220,12 +217,10 @@ def training_model(data, weights, adj, phi, omega, a_garch, b_garch, spline_basi
     # Forward simulation
     # ============================================================
 
-    H_raw, z_raw, sigma2_raw, eps_raw = forward_sim_jax(
+    H_raw, z_raw, eps_raw = forward_sim_jax(
         eta,
         phi,
-        omega,
-        a_garch,
-        b_garch,
+        sigma,
         w,
         delta_beta_state_mean,
         rho,
@@ -236,7 +231,6 @@ def training_model(data, weights, adj, phi, omega, a_garch, b_garch, spline_basi
 
     H = numpyro.deterministic("H", jax.nn.softplus(H_raw)) # at sample 0 --> H raw can become very negative --> underflows softplus --> H becomes zero --> negative binomial becomes nan
     numpyro.deterministic("z", z_raw)
-    numpyro.deterministic("sigma2", sigma2_raw)
     numpyro.deterministic("eps", eps_raw)
     numpyro.deterministic("delta_beta", delta_beta_state_mean[:, None, :] + z_raw + w)
 

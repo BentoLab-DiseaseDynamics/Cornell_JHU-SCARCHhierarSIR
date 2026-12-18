@@ -226,14 +226,13 @@ def make_delta_beta_daily_batched(delta_beta, duration, t0, t1, sigma=1):
     return daily
 
 
-###################
-## AR-GARCH scan ##
-###################
+##############
+## AR2 scan ##
+##############
 
-def ar_garch_scan(eta, phi, omega, a_garch, b_garch):
+def ar2_scan(eta, phi, sigma):
     """
-    Simulate a critically damped AR(2) process with GARCH(1,1)
-    innovations using a JAX scan.
+    Simulate a critically damped AR(2) process using a JAX scan.
 
     The latent process follows the critically damped AR(2):
 
@@ -243,12 +242,7 @@ def ar_garch_scan(eta, phi, omega, a_garch, b_garch):
 
     The innovations follow:
 
-        eps_t = eta_t * sqrt(sigma2_t)
-
-    where eta_t ~ Normal(0, 1), and the conditional variance follows
-    a GARCH(1,1) process:
-
-        sigma2_t = omega + a_garch * eps_{t-1}**2 + b_garch * sigma2_{t-1}.
+        eps_t = eta_t * sigma
 
     Parameters
     ----------
@@ -261,16 +255,8 @@ def ar_garch_scan(eta, phi, omega, a_garch, b_garch):
         The AR roots are both equal to phi. Stationarity requires
         |phi| < 1.
 
-    omega : scalar
-        GARCH intercept / baseline conditional variance.
-
-    a_garch : scalar
-        ARCH coefficient controlling the effect of the previous
-        innovation squared on the current conditional variance.
-
-    b_garch : scalar
-        GARCH coefficient controlling the persistence of the
-        conditional variance.
+    sigma : scalar
+        Standard deviation of the shocks driving the process.
 
     Returns
     -------
@@ -278,13 +264,10 @@ def ar_garch_scan(eta, phi, omega, a_garch, b_garch):
         Simulated latent AR(2) process.
         Shape (T, season, state).
 
-    sigma2 : jax.Array
-        Conditional innovation variance at each time step.
-        Shape (T, season, state).
 
     eps : jax.Array
-        Innovations entering the AR(2) process:
-            eps_t = eta_t * sqrt(sigma2_t)
+        Innovations driving the AR(2) process:
+            eps_t = eta_t * sigma
         Shape (T, season, state).
 
     Notes
@@ -294,11 +277,9 @@ def ar_garch_scan(eta, phi, omega, a_garch, b_garch):
         z_{-1} = 0
         z_0  = 0
         eps_0 = 0
-        sigma2_0 = omega.
 
     The initial z values are therefore deterministic rather than
     drawn from the stationary distribution of the AR(2) process.
-
     """
 
 
@@ -306,34 +287,30 @@ def ar_garch_scan(eta, phi, omega, a_garch, b_garch):
     z_minus1 = jnp.zeros([eta.shape[1], eta.shape[2]])
 
     eps0 = jnp.zeros([eta.shape[1], eta.shape[2]])
-    sigma20 = omega * jnp.ones_like(eps0)
 
     def step(carry, eta_t):
 
-        prev_z, prev_prev_z, prev_sigma2, prev_eps = carry
+        prev_z, prev_prev_z, _ = carry
 
-        sigma2 = omega + a_garch * prev_eps**2 + b_garch * prev_sigma2
-
-        eps = eta_t * jnp.sqrt(sigma2)
+        eps = eta_t * sigma
 
         z = 2.0 * phi * prev_z - phi**2 * prev_prev_z + eps
 
-        return (z, prev_z, sigma2, eps), (z, sigma2, eps)
+        return (z, prev_z, eps), (z, eps)
 
-    _, (z_seq, sigma2_seq, eps_seq) = jax.lax.scan(step,(z0, z_minus1, sigma20, eps0), eta)
+    _, (z_seq, eps_seq) = jax.lax.scan(step,(z0, z_minus1, eps0), eta)
 
     z = jnp.concatenate([z0[None, ...], z_seq], axis=0)
-    sigma2 = jnp.concatenate([sigma20[None, ...], sigma2_seq], axis=0)
     eps = jnp.concatenate([eps0[None, ...], eps_seq], axis=0)
 
-    return z, sigma2, eps
+    return z, eps
 
 
 ########################################################
 ## Combine all parts into one jax-function and jit it ##
 ########################################################
 
-def forward_sim_jax(eta, phi, omega, a_garch, b_garch, w, delta_beta_state_mean, rho, fI, fR, args_static):
+def forward_sim_jax(eta, phi, sigma, w, delta_beta_state_mean, rho, fI, fR, args_static):
     """
     Complete JAX forward simulation model.
 
@@ -345,9 +322,6 @@ def forward_sim_jax(eta, phi, omega, a_garch, b_garch, w, delta_beta_state_mean,
     z : jax.Array
         Shape (modifier, season, state)
 
-    sigma2 : jax.Array
-        Shape (modifier, season, state)
-
     eps : jax.Array
         Shape (modifier, season, state)
     """
@@ -356,7 +330,7 @@ def forward_sim_jax(eta, phi, omega, a_garch, b_garch, w, delta_beta_state_mean,
     t0, t1, modifier_length, beta, gamma, population, ts, stepsize = args_static
 
     # 1. AR-GARCH recursion
-    z, sigma2, eps = ar_garch_scan(eta=eta, phi=phi, omega=omega, a_garch=a_garch, b_garch=b_garch) # shape: (modifier, season, state)
+    z, eps = ar2_scan(eta=eta, phi=phi, sigma=sigma) # shape: (modifier, season, state)
 
     # 2. Construct modifier
     delta_beta = delta_beta_state_mean[:, None, :] + z + w 
@@ -379,6 +353,4 @@ def forward_sim_jax(eta, phi, omega, a_garch, b_garch, w, delta_beta_state_mean,
         stepsize=stepsize
     )
 
-    # shape: (season, state, observation)
-
-    return H, z, sigma2, eps
+    return H, z, eps

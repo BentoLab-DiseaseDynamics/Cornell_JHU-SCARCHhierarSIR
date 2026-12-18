@@ -50,9 +50,7 @@ def main():
 
     # global parameters go here
     ## model-structural
-    a_garch = 0.0
-    b_garch = 0.0
-    omega = 0.001
+    sigma = 0.03
     phi = 0.50   # decay response AR(2) closest to AR(1) with phi = 0.5
     beta = 0.455
     gamma = 1/3.5
@@ -78,7 +76,7 @@ def main():
     ## save model-structural parameters and training metadata
     output_folder = os.path.join(abs_dir, f'../../data/interim/calibration/hierarchical-training/{training_name}')
     os.makedirs(output_folder, exist_ok=True)
-    params = {"a_garch": a_garch, "b_garch": b_garch, "omega": omega, "phi": phi, "beta": 0.455, "gamma": 1 / 3.5, "n_modifiers": n_modifiers, "n_basis": n_basis, "modifier_length": modifier_length, "start_simulation": start_simulation,
+    params = {"sigma": sigma, "phi": phi, "beta": 0.455, "gamma": 1 / 3.5, "n_modifiers": n_modifiers, "n_basis": n_basis, "modifier_length": modifier_length, "start_simulation": start_simulation,
                 "modifier_ref_month": modifier_ref_month, "modifier_ref_day": modifier_ref_day, "observations": n_observations, 'seasons': seasons, "stepsize": stepsize, "target_accept": target_accept}
     with open(os.path.join(output_folder, "model_config.json"), "w") as f:
         json.dump(params, f, indent=4)
@@ -150,9 +148,7 @@ def main():
         weights=jnp.asarray(weights),
         adj=jnp.asarray(adj),
         phi=phi,
-        omega=omega,
-        a_garch=a_garch,
-        b_garch=b_garch,
+        sigma=sigma,
         spline_basis=spline_basis,
         args_static=args_static,
         n_states=n_states,
@@ -337,8 +333,7 @@ def main():
                     'fI_global', 'log_fI_global_mean', 'log_fI_global_sd', 'log_fI_state_sd', 'fI_state', 'log_fI_season_sd', 'fI_season', 'fI',            # fI
                     'fR_global', 'logit_fR_global_mean', 'logit_fR_global_sd', 'logit_fR_state_sd', 'fR_state', 'logit_fR_season_sd', 'fR_season', 'fR',    # fR
                     'psi_2', 'psi_1',                                                                                                                       # spatial correlation
-                    'phi', 'omega',                                                                                                                         # AR - GARCH
-                    'a_garch', 'b_garch',
+                    'phi', 'sigma',                                                                                                                         # AR - GARCH
                     ]
 
     # Save original traces
@@ -594,9 +589,7 @@ def main():
         "psi_1",    
         "psi_2",
         "phi",
-        "omega",
-        "a_garch",
-        "b_garch"
+        "sigma",
     ]
     for p in scalar_params:
         df[p] = float(med[p].values)
