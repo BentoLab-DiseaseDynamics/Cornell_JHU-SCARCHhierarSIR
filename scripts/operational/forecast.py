@@ -49,7 +49,7 @@ def main():
     # global parameters go here
     ## training metadata
     target_accept = 0.95
-    training_name = f'test_revision'
+    training_name = f'test_revision_start_2022'
     training_folder = os.path.join(abs_dir, f'../../data/interim/calibration/hierarchical-training/{training_name}')
     ## forecasting settings
     challenge_start_reference_date = datetime(2026, 10, 10) # must be a saturday
@@ -58,8 +58,8 @@ def main():
     n_observations = 52              # use all data available in the forecast season
     forecast_horizon = 20            # forecast sufficiently ahead to capture peaks
     n_preoptim = 5000
-    n_sample = 10
-    n_tune = 10
+    n_sample = 100
+    n_tune = 100
     sigma_grw = 0.20
     sigma_grw_US = 0.15
 

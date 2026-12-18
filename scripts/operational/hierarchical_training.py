@@ -65,11 +65,11 @@ def main():
     n_observations = 39             # run last week of may
     seasons = ['2022-2023', '2023-2024', '2024-2025', '2025-2026']
     ## sampling effort
-    n_sample = 100
-    n_burn = 250
+    n_sample = 250
+    n_burn = 500
     target_accept = 0.95
     n_preoptim = 5000
-    training_name = f'test_revision'
+    training_name = f'test_revision_start_2022'
     ## use previous sampling
     find_new_map = True
 
