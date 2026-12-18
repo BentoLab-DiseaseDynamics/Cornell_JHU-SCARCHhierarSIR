@@ -199,7 +199,7 @@ def training_model(data, weights, adj, phi, sigma, spline_basis, args_static, n_
     numpyro.deterministic("delta_beta_state_mean", delta_beta_state_mean)
 
     # ============================================================
-    # z: persistent transmission shocks
+    # z: persistent AR(2) transmission shocks
     # ============================================================
 
     numpyro.deterministic("phi", phi)
@@ -268,8 +268,8 @@ forecasting_RV_dims = {
 
     # modifier trajectories
     "z": ["modifier", "season", "state"],
+    "w": ["modifier", "season", "state"],
     "delta_beta": ["modifier", "season", "state"],
-    "sigma2": ["modifier", "season", "state"],
     "eps": ["modifier", "season", "state"],
 
     # simuation output
@@ -335,26 +335,30 @@ def forecasting_model(data, weights, posterior_params, adj, sigma_grw, args_stat
 
     delta_beta_state_mean = posterior_params['delta_beta_state_mean']
 
-
     # ============================================================
-    # AR(1) - GARCH(1,1)
+    # z: persistent AR(2) transmission shocks
     # ============================================================
 
-    omega = posterior_params['omega']
     phi = posterior_params['phi']
-    a_garch = posterior_params['a_garch']
-    b_garch = posterior_params['b_garch']
+    sigma = posterior_params['sigma']
+
+    # ============================================================
+    # w: idd transmission shocks
+    # ============================================================
+
+    w_sigma = posterior_params['w_sigma']
+    w_raw = numpyro.sample("w_raw", dist.Normal(0, 1).expand([n_modifiers, n_seasons, n_states]))
+    w = numpyro.deterministic("w", w_sigma * w_raw)
 
     # ===========================================================
     # Forward simulation
     # ============================================================
 
-    H_raw, z_raw, sigma2_raw, eps_raw = forward_sim_jax(
+    H_raw, z_raw, eps_raw = forward_sim_jax(
         eta,
         phi,
-        omega,
-        a_garch,
-        b_garch,
+        sigma,
+        w,
         delta_beta_state_mean,
         rho,
         fI,
@@ -365,19 +369,16 @@ def forecasting_model(data, weights, posterior_params, adj, sigma_grw, args_stat
     H = numpyro.deterministic("H", jax.nn.softplus(H_raw))
     numpyro.deterministic("z", z_raw,)
     numpyro.deterministic("delta_beta", z_raw + delta_beta_state_mean[:, None, :])
-    numpyro.deterministic("sigma2", sigma2_raw)
     numpyro.deterministic("eps", eps_raw)
 
     # ============================================================
     # Observation model
     # ============================================================
 
-    alpha = 1.0 / posterior_params['alpha_inv'] 
-
     if data is None:
-        numpyro.sample("obs", WeightedNB(mu=H[:,:,:n_observations], alpha=alpha, weights=weights), obs=None)
+        numpyro.sample("obs", WeightedPoisson(mu=H[:,:,:n_observations], weights=weights), obs=None)
     else:
-        numpyro.sample("obs", WeightedNB(mu=H[:,:,:n_observations], alpha=alpha, weights=weights), obs=data[:,:,:n_observations])
+        numpyro.sample("obs", WeightedPoisson(mu=H[:,:,:n_observations], weights=weights), obs=data[:,:,:n_observations])
 
     # ======================================================================
     # Forecast model (model output + NB observation noise + GRW white noise)
@@ -394,6 +395,6 @@ def forecasting_model(data, weights, posterior_params, adj, sigma_grw, args_stat
         H_future_rw = H[:, :, n_observations:] * jnp.exp(grw_log_scale[None, :, :])
 
         # Forecast observation model
-        numpyro.sample("pred", dist.NegativeBinomial2(mean=H_future_rw, concentration=alpha[None, :, None]), obs=None)
+        numpyro.sample("pred", dist.Poisson(rate=H_future_rw), obs=None)
 
     pass

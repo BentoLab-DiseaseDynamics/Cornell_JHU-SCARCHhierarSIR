@@ -599,6 +599,7 @@ def main():
         "rho_state",
         "fI_state",
         "fR_state",
+        "w_sigma"
     ]
     for p in state_params:
         df[p] = med[p].values

@@ -8,7 +8,7 @@ Copyright (c) 2026 T.W. Alleman
 Licensed under CC BY-NC-SA 4.0
 """
 
-nuts_progress_bar = False
+nuts_progress_bar = True
 n_chains = 4
 
 # Suppress the specific UserWarning from JAX regarding int64 truncation
@@ -49,7 +49,7 @@ def main():
     # global parameters go here
     ## training metadata
     target_accept = 0.95
-    training_name = f'exclude_None-a_garch_0.0-phi_0.275-omega_0.001-targetaccept_{target_accept}'
+    training_name = f'test_revision'
     training_folder = os.path.join(abs_dir, f'../../data/interim/calibration/hierarchical-training/{training_name}')
     ## forecasting settings
     challenge_start_reference_date = datetime(2026, 10, 10) # must be a saturday
@@ -58,8 +58,8 @@ def main():
     n_observations = 52              # use all data available in the forecast season
     forecast_horizon = 20            # forecast sufficiently ahead to capture peaks
     n_preoptim = 5000
-    n_sample = 250
-    n_tune = 250
+    n_sample = 10
+    n_tune = 10
     sigma_grw = 0.20
     sigma_grw_US = 0.15
 
@@ -69,7 +69,6 @@ def main():
 
     beta = params["beta"]
     gamma = params["gamma"]
-    n_basis = params["n_basis"]
     n_modifiers = params["n_modifiers"]
     modifier_length = params["modifier_length"]
     start_simulation = params["start_simulation"]
@@ -140,11 +139,9 @@ def main():
         'psi_2':                    hyperpars['psi_2'].unique()[0],
 
         'phi':                      hyperpars['phi'].unique()[0],
-        'omega':                    hyperpars['omega'].unique()[0],
-        'a_garch':                  hyperpars['a_garch'].unique()[0],
-        'b_garch':                  hyperpars['b_garch'].unique()[0],
+        'sigma':                    hyperpars['sigma'].unique()[0],
 
-        'alpha_inv':                hyperpars['alpha_inv'].values,
+        'w_sigma':                hyperpars['w_sigma'].values,
 
         'delta_beta_state_mean':    np.transpose(hyperpars[[c for c in hyperpars.columns if c.startswith("delta_beta_state_mean_")]].to_numpy())
     }
