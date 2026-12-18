@@ -36,7 +36,7 @@ import numpyro
 numpyro.set_host_device_count(n_chains)
 import arviz # must be after numpyro.infer
 # model package
-from SCARCHhierarSIR.data import get_demography, get_adjacency_matrix, get_NHSN_HRD_data, simout_to_hubverse_admissions, simout_to_hubverse_peak_admissions, simout_to_hubverse_peak_timing, resample_negative_binomial
+from SCARCHhierarSIR.data import get_demography, get_adjacency_matrix, get_NHSN_HRD_data, simout_to_hubverse_admissions, simout_to_hubverse_peak_admissions, simout_to_hubverse_peak_timing
 from SCARCHhierarSIR.numpyro_utils import compute_season_weights, find_map, add_geometric_random_walk
 
 
