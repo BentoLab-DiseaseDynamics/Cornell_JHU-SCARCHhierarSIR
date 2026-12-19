@@ -49,7 +49,7 @@ def main():
     # global parameters go here
     ## training metadata
     target_accept = 0.95
-    training_name = f'test_revision_start_2022'
+    training_name = f'exclude_None-phi_0.40-sigma_0.03-targetaccept_{target_accept}'
     training_folder = os.path.join(abs_dir, f'../../data/interim/calibration/hierarchical-training/{training_name}')
     ## forecasting settings
     challenge_start_reference_date = datetime(2026, 10, 10) # must be a saturday
