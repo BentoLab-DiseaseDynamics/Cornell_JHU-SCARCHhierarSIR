@@ -69,7 +69,7 @@ def main():
     n_burn = 500
     target_accept = 0.95
     n_preoptim = 5000
-    training_name = f'test_revision_start_2022'
+    training_name = f'exclude_None-phi_{phi}-sigma_{sigma}-targetaccept_{target_accept}'
     ## use previous sampling
     find_new_map = True
 
