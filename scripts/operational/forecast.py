@@ -57,8 +57,8 @@ def main():
     n_observations = 52              # use all data available in the forecast season
     forecast_horizon = 20            # forecast sufficiently ahead to capture peaks
     n_preoptim = 5000
-    n_sample = 2
-    n_tune = 2
+    n_sample = 100
+    n_tune = 100
     sigma_grw = 0.20
     sigma_grw_US = 0.15
 

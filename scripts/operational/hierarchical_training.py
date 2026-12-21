@@ -77,10 +77,10 @@ def main():
     ## temporal extent of training
     n_observations = 39             # run last week of may
     ## sampling effort
-    n_sample = 1
-    n_burn = 1
+    n_sample = 250
+    n_burn = 500
     target_accept = 0.95
-    n_preoptim = 500
+    n_preoptim = 5000
     training_name = f'{args.run_id}-phi_{args.phi}-omega_{args.omega}-w_sd_hyper_{args.w_sd_hyper}'
     ## use previous sampling
     find_new_map = True
