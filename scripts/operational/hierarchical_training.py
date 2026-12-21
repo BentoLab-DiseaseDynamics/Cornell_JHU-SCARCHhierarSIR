@@ -22,6 +22,7 @@ warnings.filterwarnings(
 import os
 import json
 import time
+import argparse
 import numpy as np
 import pandas as pd
 from patsy import dmatrix
@@ -41,6 +42,10 @@ import arviz
 from SCARCHhierarSIR.data import get_demography, get_adjacency_matrix, get_NHSN_HRD_data, impute_outliers
 from SCARCHhierarSIR.numpyro_utils import compute_season_weights, find_map
 
+# helper function for argument parsing
+def str_to_bool(value):
+    """Convert string arguments to boolean (for SLURM environment variables)."""
+    return value.lower() in ["true", "1", "yes"]
 
 # wrapper
 def main():
@@ -48,10 +53,18 @@ def main():
     # all paths defined relative to this file
     abs_dir = os.path.dirname(__file__)
 
+    # parse arguments
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--run_id", type=str, help="identifier of the run.", default="exclude_None")
+    parser.add_argument("--seasons", nargs="+", help="list of training seasons", default=["2022-2023", "2023-2024", "2024-2025", "2025-2026"],)
+    parser.add_argument("--phi", type=float, help="persistence of ar(2) transmission discrepancies.", default=0.5)
+    parser.add_argument("--omega", type=float, help="innovation stdev of ar(2) transmission discrepancies.", default=0.03)
+    parser.add_argument("--w_sd_hyper", type=float, help="stdev of random transmission discrepancies.", default=0.01/2)
+    parser.add_argument("--low_storage", type=str_to_bool, help="lower storage use by not saving traces and ppc.", default=True)
+    args = parser.parse_args()
+
     # global parameters go here
     ## model-structural
-    sigma = 0.03
-    phi = 0.40   # decay response AR(2) closest to AR(1) with phi = 0.5
     beta = 0.455
     gamma = 1/3.5
     n_basis = 20
@@ -63,21 +76,20 @@ def main():
     stepsize = 3.5
     ## temporal extent of training
     n_observations = 39             # run last week of may
-    seasons = ['2022-2023', '2023-2024', '2024-2025', '2025-2026']
     ## sampling effort
-    n_sample = 100
-    n_burn = 250
+    n_sample = 1
+    n_burn = 1
     target_accept = 0.95
-    n_preoptim = 5000
-    training_name = f'exclude_None-phi_{phi}-sigma_{sigma}-targetaccept_{target_accept}'
+    n_preoptim = 500
+    training_name = f'{args.run_id}-phi_{args.phi}-omega_{args.omega}-w_sd_hyper_{args.w_sd_hyper}'
     ## use previous sampling
     find_new_map = True
 
     ## save model-structural parameters and training metadata
     output_folder = os.path.join(abs_dir, f'../../data/interim/calibration/hierarchical-training/{training_name}')
     os.makedirs(output_folder, exist_ok=True)
-    params = {"sigma": sigma, "phi": phi, "beta": 0.455, "gamma": 1 / 3.5, "n_modifiers": n_modifiers, "n_basis": n_basis, "modifier_length": modifier_length, "start_simulation": start_simulation,
-                "modifier_ref_month": modifier_ref_month, "modifier_ref_day": modifier_ref_day, "observations": n_observations, 'seasons': seasons, "stepsize": stepsize, "target_accept": target_accept}
+    params = {"omega": args.omega, "phi": args.phi, "beta": 0.455, "gamma": 1 / 3.5, "n_modifiers": n_modifiers, "n_basis": n_basis, "modifier_length": modifier_length, "start_simulation": start_simulation,
+                "modifier_ref_month": modifier_ref_month, "modifier_ref_day": modifier_ref_day, "observations": n_observations, 'seasons': args.seasons, "stepsize": stepsize, "target_accept": target_accept}
     with open(os.path.join(output_folder, "model_config.json"), "w") as f:
         json.dump(params, f, indent=4)
 
@@ -93,9 +105,9 @@ def main():
 
     # derived products
     ## convert to a list of start and enddates (datetime)
-    n_seasons = len(seasons)
-    start_calibrations = [datetime(int(season[0:4]),modifier_ref_month, modifier_ref_day) + timedelta(days=start_simulation) for season in seasons] # start calibration at simulation start
-    modifier_reference_dates = [datetime(int(season[0:4]), modifier_ref_month, modifier_ref_day) for season in seasons]
+    n_seasons = len(args.seasons)
+    start_calibrations = [datetime(int(season[0:4]),modifier_ref_month, modifier_ref_day) + timedelta(days=start_simulation) for season in args.seasons] # start calibration at simulation start
+    modifier_reference_dates = [datetime(int(season[0:4]), modifier_ref_month, modifier_ref_day) for season in args.seasons]
 
     # Get US demographics
     # ~~~~~~~~~~~~~~~~~~~
@@ -136,7 +148,7 @@ def main():
     coords = {
         "observation": np.arange(n_observations),
         "state": state_fips_index['abbreviation_state'].values,
-        "season": seasons,
+        "season": args.seasons,
         "modifier": np.arange(n_modifiers),
         "modifier_eta": np.arange(n_modifiers-1),
         "spline_basis": np.arange(n_basis)
@@ -147,8 +159,9 @@ def main():
         data=jnp.asarray(data),
         weights=jnp.asarray(weights),
         adj=jnp.asarray(adj),
-        phi=phi,
-        sigma=sigma,
+        phi=args.phi,
+        omega=args.omega,
+        w_sd_hyper=args.w_sd_hyper,
         spline_basis=spline_basis,
         args_static=args_static,
         n_states=n_states,
@@ -242,7 +255,8 @@ def main():
     trace = arviz.from_numpyro(mcmc, coords=coords, dims=training_RV_dims)
 
     # save traces to a netcdf
-    trace.to_netcdf(os.path.join(output_folder, f"trace.nc"))
+    if args.low_storage == False:
+        trace.to_netcdf(os.path.join(output_folder, f"trace.nc"))
 
     # save the inverse mass matrix
     inv_mass_matrix = mcmc.last_state.adapt_state.inverse_mass_matrix # you will save this as a .json and then use it to restart runs
@@ -333,7 +347,7 @@ def main():
                     'fI_global', 'log_fI_global_mean', 'log_fI_global_sd', 'log_fI_state_sd', 'fI_state', 'log_fI_season_sd', 'fI_season', 'fI',            # fI
                     'fR_global', 'logit_fR_global_mean', 'logit_fR_global_sd', 'logit_fR_state_sd', 'fR_state', 'logit_fR_season_sd', 'fR_season', 'fR',    # fR
                     'psi_2', 'psi_1',                                                                                                                       # spatial correlation
-                    'phi', 'sigma',                                                                                                                         # AR - GARCH
+                    'phi', 'omega',                                                                                                                         # AR - GARCH
                     ]
 
     # Save original traces
@@ -363,7 +377,8 @@ def main():
     posterior_predictive = arviz.from_numpyro(mcmc, posterior_predictive=posterior_predictive, coords=coords, dims=training_RV_dims)
 
     # save posterior predictive
-    posterior_predictive.to_netcdf(os.path.join(output_folder,"posterior_predictive.nc"))
+    if args.low_storage == False:
+        posterior_predictive.to_netcdf(os.path.join(output_folder,"posterior_predictive.nc"))
 
 
     # Visualisations
@@ -371,9 +386,9 @@ def main():
 
     print('\nmaking posterior predictive visualisations\n')
 
-    # forestplot of w_sigma
+    # forestplot of w_sd
     fig,ax=plt.subplots(figsize=(8.3/3*2, 11.7))
-    samples = trace.posterior['w_sigma'].stack(sample=("chain", "draw"))
+    samples = trace.posterior['w_sd'].stack(sample=("chain", "draw"))
     # compute median and 50% & 95% HDI
     median = samples.median(dim="sample").values
     hdi = arviz.hdi(samples, prob=0.95, dim="sample")
@@ -531,7 +546,7 @@ def main():
     # Visualise goodness-of-fit, delta_beta, z, sigma2 and eps per state and per season
     for s in range(n_states):
         os.makedirs(os.path.join(output_folder,f'goodness-fit/{state_fips_index.iloc[s]['fips_state']}_{state_fips_index.iloc[s]['abbreviation_state']}/'), exist_ok=True)
-        for i, season in enumerate(seasons):
+        for i, season in enumerate(args.seasons):
             
             fig,ax=plt.subplots(nrows=5, figsize=(8.3, 11.7), sharex=True)
             # observed versus modeled
@@ -589,7 +604,7 @@ def main():
         "psi_1",    
         "psi_2",
         "phi",
-        "sigma",
+        "omega",
     ]
     for p in scalar_params:
         df[p] = float(med[p].values)
@@ -599,7 +614,7 @@ def main():
         "rho_state",
         "fI_state",
         "fR_state",
-        "w_sigma"
+        "w_sd"
     ]
     for p in state_params:
         df[p] = med[p].values

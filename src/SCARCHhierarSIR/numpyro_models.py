@@ -54,7 +54,7 @@ training_RV_dims = {
     "delta_beta_state_mean": ["modifier", "state"],
 
     # modifier trajectories
-    "w_sigma": ["state"],
+    "w_sd": ["state"],
     "w": ["modifier", "season", "state"],
     "z": ["modifier", "season", "state"],
     "delta_beta": ["modifier", "season", "state"],
@@ -68,7 +68,7 @@ training_RV_dims = {
 }
 
 
-def training_model(data, weights, adj, phi, sigma, spline_basis, args_static, n_states, n_seasons, n_modifiers):
+def training_model(data, weights, adj, phi, omega, w_sd_hyper, spline_basis, args_static, n_states, n_seasons, n_modifiers):
     
     # ============================================================
     # Ascertainment: rho
@@ -203,15 +203,15 @@ def training_model(data, weights, adj, phi, sigma, spline_basis, args_static, n_
     # ============================================================
 
     numpyro.deterministic("phi", phi)
-    sigma = numpyro.deterministic("sigma", sigma)
+    omega = numpyro.deterministic("omega", omega)
 
     # ============================================================
     # w: idd transmission shocks
     # ============================================================
 
-    w_sigma = numpyro.sample("w_sigma", dist.HalfNormal(0.01/2).expand([n_states]))
+    w_sd = numpyro.sample("w_sd", dist.HalfNormal(w_sd_hyper).expand([n_states]))
     w_raw = numpyro.sample("w_raw", dist.Normal(0, 1).expand([n_modifiers, n_seasons, n_states]))
-    w = numpyro.deterministic("w", w_sigma * w_raw)
+    w = numpyro.deterministic("w", w_sd * w_raw)
 
     # ============================================================
     # Forward simulation
@@ -220,7 +220,7 @@ def training_model(data, weights, adj, phi, sigma, spline_basis, args_static, n_
     H_raw, z_raw, eps_raw = forward_sim_jax(
         eta,
         phi,
-        sigma,
+        omega,
         w,
         delta_beta_state_mean,
         rho,
@@ -340,15 +340,15 @@ def forecasting_model(data, weights, posterior_params, adj, sigma_grw, args_stat
     # ============================================================
 
     phi = posterior_params['phi']
-    sigma = posterior_params['sigma']
+    omega = posterior_params['omega']
 
     # ============================================================
     # w: idd transmission shocks
     # ============================================================
 
-    w_sigma = posterior_params['w_sigma']
+    w_sd = posterior_params['w_sd']
     w_raw = numpyro.sample("w_raw", dist.Normal(0, 1).expand([n_modifiers, n_seasons, n_states]))
-    w = numpyro.deterministic("w", w_sigma * w_raw)
+    w = numpyro.deterministic("w", w_sd * w_raw)
 
     # ===========================================================
     # Forward simulation
@@ -357,7 +357,7 @@ def forecasting_model(data, weights, posterior_params, adj, sigma_grw, args_stat
     H_raw, z_raw, eps_raw = forward_sim_jax(
         eta,
         phi,
-        sigma,
+        omega,
         w,
         delta_beta_state_mean,
         rho,

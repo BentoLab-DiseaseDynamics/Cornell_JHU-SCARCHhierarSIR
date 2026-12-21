@@ -48,8 +48,7 @@ def main():
 
     # global parameters go here
     ## training metadata
-    target_accept = 0.95
-    training_name = f'exclude_None-phi_0.4-sigma_0.03-targetaccept_{target_accept}'
+    training_name = f'exclude_None-phi_0.5-omega_0.03-w_sd_hyper_0.005'
     training_folder = os.path.join(abs_dir, f'../../data/interim/calibration/hierarchical-training/{training_name}')
     ## forecasting settings
     challenge_start_reference_date = datetime(2026, 10, 10) # must be a saturday
@@ -58,10 +57,10 @@ def main():
     n_observations = 52              # use all data available in the forecast season
     forecast_horizon = 20            # forecast sufficiently ahead to capture peaks
     n_preoptim = 5000
-    n_sample = 100
-    n_tune = 100
-    sigma_grw = 0.01
-    sigma_grw_US = 0.01
+    n_sample = 2
+    n_tune = 2
+    sigma_grw = 0.20
+    sigma_grw_US = 0.15
 
     ## load the model-structural parameters and training metadata
     with open(os.path.join(training_folder, "model_config.json"), "r") as f:
@@ -139,9 +138,9 @@ def main():
         'psi_2':                    hyperpars['psi_2'].unique()[0],
 
         'phi':                      hyperpars['phi'].unique()[0],
-        'sigma':                    hyperpars['sigma'].unique()[0],
+        'omega':                    hyperpars['omega'].unique()[0],
 
-        'w_sigma':                hyperpars['w_sigma'].values,
+        'w_sd':                     hyperpars['w_sd'].values,
 
         'delta_beta_state_mean':    np.transpose(hyperpars[[c for c in hyperpars.columns if c.startswith("delta_beta_state_mean_")]].to_numpy())
     }
@@ -345,7 +344,6 @@ def main():
     state_fips_index["fips_state"] = state_fips_index["fips_state"].map("{:02d}".format)
     new_row = pd.DataFrame([{"abbreviation_state": "US", "name_state": "united states", "fips_state": "US"}])
     state_fips_index = pd.concat([state_fips_index, new_row], ignore_index=True)
-
 
     print('\ngenerating diagnostic plots\n', flush=True)
 
