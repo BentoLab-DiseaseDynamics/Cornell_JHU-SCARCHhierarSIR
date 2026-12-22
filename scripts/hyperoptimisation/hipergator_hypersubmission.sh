@@ -23,7 +23,7 @@ for omega in "${omegas[@]}"; do
             "$omega" \
             "$w_sd_hyper" \
             "$run_id" \
-            "$seasons[@]")
+            "$(seasons[@])")
 
         sleep 0.1
 
