@@ -68,14 +68,14 @@ def main():
     ## forecasting settings
     forecast_horizon = 4           # forecast sufficiently ahead to capture peaks
     n_preoptim = 1000
-    n_sample = 5
-    n_tune = 5
+    n_sample = 100
+    n_tune = 100
     sigma_grw = 0.20
     sigma_grw_US = 0.15
     model_name = 'SCARCHhierarSIR'
     ## challenge parameters
     start_month = 10
-    start_day = 7
+    start_day = 1
     end_month = 1
     end_day = 1
 
