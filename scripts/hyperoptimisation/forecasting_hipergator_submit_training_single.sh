@@ -5,9 +5,10 @@
 phi=$1
 omega=$2
 w_sd_hyper=$3
-run_id=$4
+sigma_grw=$4
+run_id=$5
 
-echo "Training with phi=${phi}, omega=${omega}, w_sd_hyper=${w_sd_hyper}"
+echo "Training with phi=${phi}, omega=${omega}, w_sd_hyper=${w_sd_hyper}, sigma_grw=${sigma_grw}"
 
 module purge
 module load conda
@@ -19,6 +20,7 @@ python incremental_forecast.py \
     --phi "${phi}" \
     --omega "${omega}" \
     --w_sd_hyper "${w_sd_hyper}" \
+    --sigma_grw "${sigma_grw}" \
     --low_storage true
 
 conda deactivate

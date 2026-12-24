@@ -57,11 +57,12 @@ def main():
     parser.add_argument("--phi", type=float, help="persistence of ar(2) transmission discrepancies.", default=0.5)
     parser.add_argument("--omega", type=float, help="innovation stdev of ar(2) transmission discrepancies.", default=0.03)
     parser.add_argument("--w_sd_hyper", type=float, help="stdev of random transmission discrepancies.", default=0.01/2)
+    parser.add_argument("--sigma_grw", type=float, help="stdev of geometric random walk added to simulation result.", default=0.2)
     parser.add_argument("--low_storage", type=str_to_bool, help="lower storage use by not saving traces and ppc.", default=True)
     args = parser.parse_args()
 
     # script iterates over combinations of trainings and seasons
-    training_names = [f'{args.run_id}-phi_{args.phi}-omega_{args.omega}-w_sd_hyper_{args.w_sd_hyper}',]
+    training_names = [f'{args.run_id}-phi_{args.phi}-omega_{args.omega}-w_sd_hyper_{args.w_sd_hyper}-sigma_grw_{args.sigma_grw}',]
     seasons = ['2026-2027',]         
 
     # global parameters go here
@@ -70,7 +71,7 @@ def main():
     n_preoptim = 1000
     n_sample = 100
     n_tune = 100
-    sigma_grw = 0.20
+    sigma_grw = args['sigma_grw']
     sigma_grw_US = 0.15
     model_name = 'SCARCHhierarSIR'
     ## challenge parameters
