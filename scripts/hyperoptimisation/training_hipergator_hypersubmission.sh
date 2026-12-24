@@ -19,7 +19,7 @@ for phi in "${phis[@]}"; do
             job_id=$(sbatch --parsable \
                 --cpus-per-task "$cores" \
                 --time="$time" \
-                --job-name="${run_id}-omega_${omega}-wsd_${w_sd_hyper}" \
+                --job-name="${run_id}-phi_${phi}-omega_${omega}-wsd_${w_sd_hyper}" \
                 --mem-per-cpu=4gb \
                 training_hipergator_submit_training_single.sh \
                 "$phi" \
