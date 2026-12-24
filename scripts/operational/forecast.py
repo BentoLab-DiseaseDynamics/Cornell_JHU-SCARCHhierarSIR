@@ -61,6 +61,7 @@ def main():
     n_tune = 100
     sigma_grw = 0.20
     sigma_grw_US = 0.15
+    model_name = 'SCARCHhierarSIR'
 
     ## load the model-structural parameters and training metadata
     with open(os.path.join(training_folder, "model_config.json"), "r") as f:
@@ -80,8 +81,6 @@ def main():
     n_seasons = 1
     start_calibrations = [datetime(int(season[0:4]), modifier_ref_month, modifier_ref_day) + timedelta(days=start_simulation)]    # calibrations started at same time as simulation
     modifier_reference_dates = [datetime(int(season[0:4]), modifier_ref_month, modifier_ref_day)]
-    model_name = 'SCARCHhierarSIR'
-
 
     # Get US demographics
     # ~~~~~~~~~~~~~~~~~~~

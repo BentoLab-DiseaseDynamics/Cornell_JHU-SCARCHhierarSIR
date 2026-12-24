@@ -1,5 +1,5 @@
 """
-This script makes a single forecast for unseen data.
+This script makes forecasts for every week in a season.
 
 Author: T.W. Alleman
 Affiliation: Bento Lab, Cornell CVM
@@ -20,8 +20,9 @@ warnings.filterwarnings(
 
 # standard python libraries
 import os
-import json
 import time
+import argparse
+import json
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -37,7 +38,12 @@ numpyro.set_host_device_count(n_chains)
 import arviz # must be after numpyro.infer
 # model package
 from SCARCHhierarSIR.data import get_demography, get_adjacency_matrix, get_NHSN_HRD_data, simout_to_hubverse_admissions
-from SCARCHhierarSIR.numpyro_utils import compute_season_weights, find_map
+from SCARCHhierarSIR.numpyro_utils import compute_season_weights, find_map, add_geometric_random_walk
+
+# helper function for argument parsing
+def str_to_bool(value):
+    """Convert string arguments to boolean (for SLURM environment variables)."""
+    return value.lower() in ["true", "1", "yes"]
 
 # wrapper
 def main():
@@ -45,22 +51,32 @@ def main():
     # all paths defined relative to this file
     abs_dir = os.path.dirname(__file__)
 
+    # parse arguments
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--run_id", type=str, help="identifier of the run.", default="exclude_None")
+    parser.add_argument("--phi", type=float, help="persistence of ar(2) transmission discrepancies.", default=0.5)
+    parser.add_argument("--omega", type=float, help="innovation stdev of ar(2) transmission discrepancies.", default=0.03)
+    parser.add_argument("--w_sd_hyper", type=float, help="stdev of random transmission discrepancies.", default=0.01/2)
+    parser.add_argument("--low_storage", type=str_to_bool, help="lower storage use by not saving traces and ppc.", default=True)
+    args = parser.parse_args()
+
     # script iterates over combinations of trainings and seasons
-    training_names = ['testAR2_exclude_None-a_garch_0.2-phi_0.375-omega_0.005-targetaccept_0.85',]
+    training_names = [f'{args.run_id}-phi_{args.phi}-omega_{args.omega}-w_sd_hyper_{args.w_sd_hyper}',]
     seasons = ['2026-2027',]         
 
     # global parameters go here
     ## forecasting settings
     forecast_horizon = 4           # forecast sufficiently ahead to capture peaks
-    n_preoptim = 2000
-    n_sample = 100
-    n_tune = 250
-    sigma_grw = 0.01
+    n_preoptim = 1000
+    n_sample = 5
+    n_tune = 5
+    sigma_grw = 0.20
+    sigma_grw_US = 0.15
     model_name = 'SCARCHhierarSIR'
     ## challenge parameters
     start_month = 10
-    start_day = 15
-    end_month = 6
+    start_day = 7
+    end_month = 1
     end_day = 1
 
     # Loop over the seasons
@@ -78,7 +94,6 @@ def main():
 
         beta = params["beta"]
         gamma = params["gamma"]
-        n_basis = params["n_basis"]
         n_modifiers = params["n_modifiers"]
         modifier_length = params["modifier_length"]
         start_simulation = params["start_simulation"]
@@ -115,7 +130,7 @@ def main():
 
         for i, n_observations in enumerate(range(min_obs, max_obs)):
 
-            print(f'\nworking on forecast {i+1} out of {len(range(min_obs,max_obs))}')
+            print(f'\nworking on forecast {i+1} out of {len(range(min_obs, max_obs))}')
             print('~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n')
 
 
@@ -137,8 +152,7 @@ def main():
 
             # get data
             reference_date, data, dt, ts, n_observations = get_NHSN_HRD_data(start_calibrations, modifier_reference_dates, n_observations,
-                                                                            type = 'synthetic',
-                                                                            name = 'early_season_decrease',
+                                                                            type = 'preliminary_backfilled',
                                                                             forecast_horizon=forecast_horizon,
                                                                             state_fips=state_fips_index['fips_state'].values) # (n_season, n_variables, n_observations)
             reference_date = dt[-1][-1] + timedelta(weeks=1) - timedelta(weeks=forecast_horizon)    # compute true reference date based on data instead of filename
@@ -146,8 +160,7 @@ def main():
 
             # get all data
             _, all_data, all_dt, _, _ = get_NHSN_HRD_data(start_calibrations, modifier_reference_dates, max_obs,
-                                                                            type = 'synthetic',
-                                                                            name = 'early_season_decrease',
+                                                                            type = 'preliminary_backfilled',
                                                                             forecast_horizon=forecast_horizon,
                                                                             state_fips=state_fips_index['fips_state'].values) # (n_season, n_variables, n_observations)
 
@@ -166,21 +179,28 @@ def main():
 
             # unpack
             posterior_params = {
-                'rho_global_mean':          hyperpars['rho_global_mean'].unique()[0],
-                'rho_season_sd':            hyperpars['rho_season_sd'].unique()[0],
-                'fI_global_mean':           hyperpars['fI_global_mean'].unique()[0],
-                'fI_season_sd':             hyperpars['fI_season_sd'].unique()[0],
-                'fR_global_mean':           hyperpars['fR_global_mean'].unique()[0],
-                'fR_season_sd':             hyperpars['fR_season_sd'].unique()[0],
+                'log_rho_global_mean':      hyperpars['log_rho_global_mean'].unique()[0],
+                'log_rho_global_sd':        hyperpars['log_rho_global_sd'].unique()[0],
+                'log_rho_season_sd':        hyperpars['log_rho_season_sd'].unique()[0],
+                'rho_state':                hyperpars['rho_state'].values,
+
+                'log_fI_global_mean':       hyperpars['log_fI_global_mean'].unique()[0],
+                'log_fI_global_sd':         hyperpars['log_fI_global_sd'].unique()[0],
+                'log_fI_season_sd':         hyperpars['log_fI_season_sd'].unique()[0],
+                'fI_state':                 hyperpars['fI_state'].values,
+
+                'logit_fR_global_mean':     hyperpars['logit_fR_global_mean'].unique()[0],
+                'logit_fR_global_sd':       hyperpars['logit_fR_global_sd'].unique()[0],
+                'logit_fR_season_sd':       hyperpars['logit_fR_season_sd'].unique()[0],
+                'fR_state':                 hyperpars['fR_state'].values,
+
                 'psi_2':                    hyperpars['psi_2'].unique()[0],
+
                 'phi':                      hyperpars['phi'].unique()[0],
                 'omega':                    hyperpars['omega'].unique()[0],
-                'a_garch':                  hyperpars['a_garch'].unique()[0],
-                'b_garch':                  hyperpars['b_garch'].unique()[0],
-                'alpha_inv':                hyperpars['alpha_inv'].values,
-                'rho_state':                hyperpars['rho_state'].values,
-                'fI_state':                 hyperpars['fI_state'].values,
-                'fR_state':                 hyperpars['fR_state'].values,
+
+                'w_sd':                     hyperpars['w_sd'].values,
+
                 'delta_beta_state_mean':    np.transpose(hyperpars[[c for c in hyperpars.columns if c.startswith("delta_beta_state_mean_")]].to_numpy())
             }
 
@@ -222,7 +242,6 @@ def main():
                 n_observations=n_observations,
             )
 
-
             # Find the model's MAP
             # ~~~~~~~~~~~~~~~~~~~~
 
@@ -262,8 +281,8 @@ def main():
                 step_size=0.0002,
                 adapt_step_size=True,
                 max_tree_depth=12,
-                target_accept_prob=0.80,
-                dense_mass=[('rho_season_raw', 'fI_season_raw', 'fR_season_raw')],
+                target_accept_prob=0.8,
+                dense_mass=[('log_rho_global', 'log_fI_global', 'logit_fR_global'),],
                 init_strategy = init_to_value(values=map_params),
             )
 
@@ -279,7 +298,7 @@ def main():
             mcmc.run(
                 rng_key,
                 **model_kwargs,
-                extra_fields=["potential_energy", "adapt_state.step_size"]
+                extra_fields=["potential_energy", "adapt_state.step_size", "diverging"]
             )
 
             # Chain collection prevents jax asynchronous dispatch from weirdly sequencing printouts
@@ -299,7 +318,8 @@ def main():
             trace = arviz.from_numpyro(mcmc, coords=coords, dims=forecasting_RV_dims)
 
             # save traces to a netcdf
-            trace.to_netcdf(os.path.join(output_folder, "trace.nc"))
+            if args.low_storage == False:
+                trace.to_netcdf(os.path.join(output_folder, "trace.nc"))
 
             # Generate traceplots
             variables2plot = ['rho', 'fI', 'fR']
@@ -361,22 +381,27 @@ def main():
             posterior_predictive["observed_data"] = pp
 
             # save posterior predictive
-            posterior_predictive.to_netcdf(os.path.join(output_folder, "posterior_predictive.nc"))
+            if args.low_storage == False:
+                posterior_predictive.to_netcdf(os.path.join(output_folder, "posterior_predictive.nc"))
 
 
             # Visualise goodness-of-fit
             # ~~~~~~~~~~~~~~~~~~~~~~~~~
             
-            # sum over all states to get USA totals
-            data = xr.concat([posterior_predictive.observed_data['obs'], posterior_predictive.observed_data['obs'].sum(dim="state").assign_coords(state="USA").expand_dims("state")], dim="state")
-            obs = xr.concat([posterior_predictive.posterior_predictive['obs'], posterior_predictive.posterior_predictive['obs'].sum(dim="state").assign_coords(state="USA").expand_dims("state")], dim="state")
-            pred = xr.concat([posterior_predictive.posterior_predictive['pred'], posterior_predictive.posterior_predictive['pred'].sum(dim="state").assign_coords(state="USA").expand_dims("state")], dim="state")
+            # sum over all states to get US totals
+            data = xr.concat([posterior_predictive.observed_data['obs'], posterior_predictive.observed_data['obs'].sum(dim="state").assign_coords(state="US").expand_dims("state")], dim="state")
+            obs = xr.concat([posterior_predictive.posterior_predictive['obs'], posterior_predictive.posterior_predictive['obs'].sum(dim="state").assign_coords(state="US").expand_dims("state")], dim="state")
+            pred = xr.concat([posterior_predictive.posterior_predictive['pred'], posterior_predictive.posterior_predictive['pred'].sum(dim="state").assign_coords(state="US").expand_dims("state")], dim="state")
+
+            # apply Geometric Random Walk to US forecast to correct underdispersion
+            rng_key, rng_key_us = jax.random.split(rng_predict)
+            pred.loc[{'state': 'US'}] = add_geometric_random_walk(pred.sel(state='US'), dim='horizon_forecast', sigma=sigma_grw_US, rng_key=rng_key_us)
 
             # expand fips index
             state_fips_index["fips_state"] = state_fips_index["fips_state"].map("{:02d}".format)
-            new_row = pd.DataFrame([{"abbreviation_state": "USA", "name_state": "united states", "fips_state": "USA"}])
+            new_row = pd.DataFrame([{"abbreviation_state": "US", "name_state": "united states", "fips_state": "US"}])
             state_fips_index = pd.concat([state_fips_index, new_row], ignore_index=True)
-            
+
             print('\ngenerating diagnostic plots\n')
 
             # Visualise
