@@ -48,7 +48,7 @@ def main():
 
     # global parameters go here
     ## training metadata
-    training_name = f'exclude_None-phi_0.5-omega_0.03-w_sd_hyper_0.005'
+    training_name = f'exclude_None-phi_0.5-omega_0.03-w_sd_hyper_0.01'
     training_folder = os.path.join(abs_dir, f'../../data/interim/calibration/hierarchical-training/{training_name}')
     ## forecasting settings
     challenge_start_reference_date = datetime(2026, 10, 10) # must be a saturday
