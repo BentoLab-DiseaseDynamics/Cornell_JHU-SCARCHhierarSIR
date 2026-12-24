@@ -62,7 +62,7 @@ def main():
     args = parser.parse_args()
 
     # script iterates over combinations of trainings and seasons
-    training_names = [f'{args.run_id}-phi_{args.phi}-omega_{args.omega}-w_sd_hyper_{args.w_sd_hyper}-sigma_grw_{args.sigma_grw}',]
+    training_names = [f'{args.run_id}-phi_{args.phi}-omega_{args.omega}-w_sd_hyper_{args.w_sd_hyper}',]
     seasons = ['2026-2027',]         
 
     # global parameters go here
@@ -166,7 +166,7 @@ def main():
                                                                             state_fips=state_fips_index['fips_state'].values) # (n_season, n_variables, n_observations)
 
             # output folder name
-            output_folder = os.path.join(abs_dir, f'../../data/interim/calibration/incremental_forecast/{training_name}/{season}/reference_date-{reference_date.strftime('%Y-%m-%d')}/')
+            output_folder = os.path.join(abs_dir, f'../../data/interim/calibration/incremental_forecast/{training_name}-sigma_grw_{args.sigma_grw}/{season}/reference_date-{reference_date.strftime('%Y-%m-%d')}/')
 
 
             # Get the hyperparameters
