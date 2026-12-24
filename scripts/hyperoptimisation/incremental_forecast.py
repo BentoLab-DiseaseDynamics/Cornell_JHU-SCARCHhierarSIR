@@ -253,17 +253,19 @@ def main():
             map_params = find_map(forecasting_model, model_kwargs, n_preoptim)
 
             # visualise the result
-            out = map_params['H'][:,:,:n_observations]
-            for s in range(n_states):
-                fig, ax = plt.subplots(nrows=1, figsize=(8.7, 11.3/4))
-                for i in range(n_seasons):
-                    ax.plot(dt[i, :n_observations], out[i, s, :], color='red', label='pred')
-                    ax.scatter(dt[i, :n_observations], data[i, s, :n_observations], marker='o', color='black', label='obs')
-                fig.suptitle(f'{state_fips_index.iloc[s]['abbreviation_state']}')
-                fig.tight_layout()
-                os.makedirs(os.path.join(output_folder, 'initial-optim'), exist_ok=True)
-                plt.savefig(os.path.join(output_folder,f'initial-optim/state_{state_fips_index.iloc[s]['fips_state']}_{state_fips_index.iloc[s]['abbreviation_state']}.pdf'))
-                plt.close(fig)
+            if args.low_storage == False:
+
+                out = map_params['H'][:,:,:n_observations]
+                for s in range(n_states):
+                    fig, ax = plt.subplots(nrows=1, figsize=(8.7, 11.3/4))
+                    for i in range(n_seasons):
+                        ax.plot(dt[i, :n_observations], out[i, s, :], color='red', label='pred')
+                        ax.scatter(dt[i, :n_observations], data[i, s, :n_observations], marker='o', color='black', label='obs')
+                    fig.suptitle(f'{state_fips_index.iloc[s]['abbreviation_state']}')
+                    fig.tight_layout()
+                    os.makedirs(os.path.join(output_folder, 'initial-optim'), exist_ok=True)
+                    plt.savefig(os.path.join(output_folder,f'initial-optim/state_{state_fips_index.iloc[s]['fips_state']}_{state_fips_index.iloc[s]['abbreviation_state']}.pdf'))
+                    plt.close(fig)
 
 
             # Sample numpyro model
@@ -388,7 +390,7 @@ def main():
 
             # Visualise goodness-of-fit
             # ~~~~~~~~~~~~~~~~~~~~~~~~~
-            
+
             # sum over all states to get US totals
             data = xr.concat([posterior_predictive.observed_data['obs'], posterior_predictive.observed_data['obs'].sum(dim="state").assign_coords(state="US").expand_dims("state")], dim="state")
             obs = xr.concat([posterior_predictive.posterior_predictive['obs'], posterior_predictive.posterior_predictive['obs'].sum(dim="state").assign_coords(state="US").expand_dims("state")], dim="state")
