@@ -48,7 +48,7 @@ def main():
 
     # global parameters go here
     ## training metadata
-    training_name = f'exclude_None-phi_0.5-omega_0.03-w_sd_hyper_0.01'
+    training_name = f'exclude_None-phi_0.45-omega_0.02-w_sd_hyper_0.01'
     training_folder = os.path.join(abs_dir, f'../../data/interim/calibration/hierarchical-training/{training_name}')
     ## forecasting settings
     challenge_start_reference_date = datetime(2026, 10, 10) # must be a saturday
@@ -59,7 +59,7 @@ def main():
     n_preoptim = 5000
     n_sample = 100
     n_tune = 100
-    sigma_grw = 0.20
+    sigma_grw = 0.15
     sigma_grw_US = 0.15
     model_name = 'SCARCHhierarSIR'
 
