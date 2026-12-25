@@ -3,12 +3,12 @@
 run_id="exclude_None"
 
 cores=4
-time="12:00:00"
+time="6:00:00"
 
-phis=(0.5)
+phis=(0.3 0.35 0.4 0.45 0.5)
 omegas=(0.02 0.025 0.03 0.035 0.04)
 w_sd_hypers=(0.0025 0.005 0.0075 0.01 0.0125)
-sigma_grws=(0.15 0.20 0.25)
+sigma_grws=(0.15 0.175 0.20 0.225 0.25)
 
 for phi in "${phis[@]}"; do
     for omega in "${omegas[@]}"; do
