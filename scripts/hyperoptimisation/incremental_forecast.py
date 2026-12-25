@@ -407,42 +407,44 @@ def main():
 
             print('\ngenerating diagnostic plots\n')
 
-            # Visualise
-            dates_obs = dt[0,:n_observations]
-            dates_pred = dt[0,n_observations:]
-            for s in range(len(state_fips_index)-1):
-                fig,ax=plt.subplots()
-                ## training
-                ax.plot(dates_obs, obs.median(dim=['chain', 'draw']).values[0,s,:], linewidth=1, color='black')
-                ax.fill_between(dates_obs,
-                                obs.quantile(dim=['chain', 'draw'], q=0.025).values[0,s,:],
-                                obs.quantile(dim=['chain', 'draw'], q=0.975).values[0,s,:],
-                                color='black', alpha=0.1)
-                ax.fill_between(dates_obs,
-                                obs.quantile(dim=['chain', 'draw'], q=0.025).values[0,s,:],
-                                obs.quantile(dim=['chain', 'draw'], q=0.75).values[0,s,:],
-                                color='black', alpha=0.1)   
-                ax.scatter(all_dt, all_data[0,s,:], marker='o', color='black')
-                ## forecast
-                ax.plot(dates_pred, pred.median(dim=['chain', 'draw']).values[0,s,:], linewidth=1, color='red')
-                ax.fill_between(dates_pred,
-                                pred.quantile(dim=['chain', 'draw'], q=0.025).values[0,s,:],
-                                pred.quantile(dim=['chain', 'draw'], q=0.975).values[0,s,:],
-                                color='red', alpha=0.1)
-                ax.fill_between(dates_pred,
-                                pred.quantile(dim=['chain', 'draw'], q=0.25).values[0,s,:],
-                                pred.quantile(dim=['chain', 'draw'], q=0.75).values[0,s,:],
-                                color='red', alpha=0.1)
-                ## x-axis
-                ax.xaxis.set_major_locator(mdates.MonthLocator(interval=1))
-                ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %Y'))
-                ## figure
-                fig.autofmt_xdate() 
-                fig.suptitle(f'{state_fips_index.iloc[s]['abbreviation_state']}')
-                fig.tight_layout()
-                os.makedirs(os.path.join(output_folder, 'goodness-fit'), exist_ok=True)
-                plt.savefig(os.path.join(output_folder,f'goodness-fit/state_{state_fips_index.iloc[s]['fips_state']}_{state_fips_index.iloc[s]['abbreviation_state']}.pdf'))
-                plt.close(fig)
+            if args.low_storage == False:
+
+                # Visualise
+                dates_obs = dt[0,:n_observations]
+                dates_pred = dt[0,n_observations:]
+                for s in range(len(state_fips_index)-1):
+                    fig,ax=plt.subplots()
+                    ## training
+                    ax.plot(dates_obs, obs.median(dim=['chain', 'draw']).values[0,s,:], linewidth=1, color='black')
+                    ax.fill_between(dates_obs,
+                                    obs.quantile(dim=['chain', 'draw'], q=0.025).values[0,s,:],
+                                    obs.quantile(dim=['chain', 'draw'], q=0.975).values[0,s,:],
+                                    color='black', alpha=0.1)
+                    ax.fill_between(dates_obs,
+                                    obs.quantile(dim=['chain', 'draw'], q=0.025).values[0,s,:],
+                                    obs.quantile(dim=['chain', 'draw'], q=0.75).values[0,s,:],
+                                    color='black', alpha=0.1)   
+                    ax.scatter(all_dt, all_data[0,s,:], marker='o', color='black')
+                    ## forecast
+                    ax.plot(dates_pred, pred.median(dim=['chain', 'draw']).values[0,s,:], linewidth=1, color='red')
+                    ax.fill_between(dates_pred,
+                                    pred.quantile(dim=['chain', 'draw'], q=0.025).values[0,s,:],
+                                    pred.quantile(dim=['chain', 'draw'], q=0.975).values[0,s,:],
+                                    color='red', alpha=0.1)
+                    ax.fill_between(dates_pred,
+                                    pred.quantile(dim=['chain', 'draw'], q=0.25).values[0,s,:],
+                                    pred.quantile(dim=['chain', 'draw'], q=0.75).values[0,s,:],
+                                    color='red', alpha=0.1)
+                    ## x-axis
+                    ax.xaxis.set_major_locator(mdates.MonthLocator(interval=1))
+                    ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %Y'))
+                    ## figure
+                    fig.autofmt_xdate() 
+                    fig.suptitle(f'{state_fips_index.iloc[s]['abbreviation_state']}')
+                    fig.tight_layout()
+                    os.makedirs(os.path.join(output_folder, 'goodness-fit'), exist_ok=True)
+                    plt.savefig(os.path.join(output_folder,f'goodness-fit/state_{state_fips_index.iloc[s]['fips_state']}_{state_fips_index.iloc[s]['abbreviation_state']}.pdf'))
+                    plt.close(fig)
 
 
             # Send simulation output to Hubverse format
