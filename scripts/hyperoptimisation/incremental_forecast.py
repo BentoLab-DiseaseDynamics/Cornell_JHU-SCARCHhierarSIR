@@ -71,7 +71,7 @@ def main():
     n_preoptim = 1000
     n_sample = 100
     n_tune = 100
-    sigma_grw = args['sigma_grw']
+    sigma_grw = args.sigma_grw
     sigma_grw_US = 0.15
     model_name = 'SCARCHhierarSIR'
     ## challenge parameters
