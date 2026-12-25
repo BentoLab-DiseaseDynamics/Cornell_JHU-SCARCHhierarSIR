@@ -3,7 +3,7 @@
 run_id="exclude_None"
 
 cores=4
-time="6:00:00"
+time="4:00:00"
 
 phis=(0.3 0.35 0.4 0.45 0.5)
 omegas=(0.02 0.025 0.03 0.035 0.04)
@@ -20,8 +20,8 @@ for phi in "${phis[@]}"; do
                 job_id=$(sbatch --parsable \
                     --cpus-per-task "$cores" \
                     --time="$time" \
-                    --job-name="${run_id}-phi_${phi}-omega_${omega}-wsd_${w_sd_hyper}" \
-                    --mem-per-cpu=4gb \
+                    --job-name="${run_id}-phi_${phi}-omega_${omega}-wsd_${w_sd_hyper}-sigma_grw_${sigma_grw}" \
+                    --mem-per-cpu=2gb \
                     forecasting_hipergator_submit_training_single.sh \
                     "$phi" \
                     "$omega" \
