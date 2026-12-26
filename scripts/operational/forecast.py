@@ -48,7 +48,10 @@ def main():
 
     # global parameters go here
     ## training metadata
-    training_name = f'exclude_None-phi_0.45-omega_0.02-w_sd_hyper_0.01'
+    phi = 0.35
+    omega = 0.035
+    w_sd_hyper = 0.01
+    training_name = f'exclude_None-phi_{phi}-omega_{omega}-w_sd_hyper_{w_sd_hyper}'
     training_folder = os.path.join(abs_dir, f'../../data/interim/calibration/hierarchical-training/{training_name}')
     ## forecasting settings
     challenge_start_reference_date = datetime(2026, 10, 10) # must be a saturday
@@ -59,7 +62,6 @@ def main():
     n_preoptim = 5000
     n_sample = 100
     n_tune = 100
-    sigma_grw = 0.15
     sigma_grw_US = 0.15
     model_name = 'SCARCHhierarSIR'
 
@@ -88,6 +90,15 @@ def main():
     state_fips_index, demo = get_demography()
     n_states = len(demo)
 
+    # Get state-level sigma grw's
+    # ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+    ## load the state-level sigma_grw's
+    df = pd.read_csv(os.path.join(abs_dir, '../hyperoptimisation/state_sigma_assignments.csv'))
+    df = df[df['log_transform'] == True] # optimise for log transformed scores
+    df = df[((df['phi'] == phi) & (df['omega'] == omega) & (df['w_sd_hyper'] == w_sd_hyper))][['location', 'sigma_grw']]
+    df = df.set_index('location').reindex(state_fips_index['fips_state']).reset_index() # make sure they're in the right order
+    sigma_grw = df['sigma_grw'].to_list()
 
     # Get state adjacency matrix
     # ~~~~~~~~~~~~~~~~~~~~~~~~~~

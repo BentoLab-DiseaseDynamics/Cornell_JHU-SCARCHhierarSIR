@@ -385,6 +385,8 @@ def forecasting_model(data, weights, posterior_params, adj, sigma_grw, args_stat
     # ======================================================================
 
     if data is None:
+        
+        sigma_grw = jnp.broadcast_to(jnp.asarray(sigma_grw), (n_states,))[:, None]  # Works for float or list of length n_states
 
         # Geometric random walk innovations
         n_forecast = H.shape[2] - n_observations
