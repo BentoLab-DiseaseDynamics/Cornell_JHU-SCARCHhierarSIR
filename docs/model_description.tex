@@ -110,7 +110,7 @@ The initial fraction of recovered $f_R$ in season $i$, U.S.\ state $j$ is modele
 The prior on $\text{logit} \left(\bar{f}_R\right)$ places the population-mean immunity at $37.5\pm10.0\%$, which results in an effective reproduction number of $R_e = 1 \given \Delta \beta_{ij}(t) = 0$ at the start of the influenza season, anchoring the model's transmission modifiers, consistent with \texttt{hierarchSIR} \citep{alleman2026}.
 
 %-----------------------------------------------------------
-\subsubsection*{Spatially Correlated AR(2) Transmission Modifiers}\label{sec:scar2}
+\subsubsection*{Stochastic, Spatially correlated, Autogressive Transmission Modifiers}\label{sec:scar2}
 %-----------------------------------------------------------
 
 \paragraph{Structure of the transmission modifiers} The effective transmission coefficient on day $t$ in season $i$ and state $j$ in the SIR model is,
@@ -121,7 +121,7 @@ where the modifier trajectory $\Delta \beta_{ij}(t)$ is obtained by smoothing a 
 \begin{equation}
     \Delta \mathcal{B}_{ij} (l) = \Delta\bar{\mathcal{B}_{j}}(l) + z_{ij}(l) + w_{ij}(l),
 \end{equation}
-where $\Delta\bar{\mathcal{B}_{j}}(l)$ is the seasonal mean modifier component in U.S.\ state or territory $j$ in week $l$. $z_{ij}(l)$ is a stochastic, critically damped AR(2) model, which represents persistent long-term drift from the seasonal mean modifier (for instance, due to the co-circulation of multiple type or subtypes), and $w_{ij}(l)$ is i.i.d. white noise, representing short-term randomness in the transmission process. Because only aggregate transmission $\Delta \mathcal{B}_{ij}(l)$ is observed, several parameters are unidentifiable during training and are therefore tuned during model validation.
+where $\Delta\bar{\mathcal{B}_{j}}(l)$ is the seasonal mean modifier component in U.S.\ state or territory $j$ in week $l$. $z_{ij}(l)$ is a stochastic, critically damped AR(2) model, which represents persistent long-term drift from the seasonal mean modifier (for instance, due to the co-circulation of multiple type or subtypes), and $w_{ij}(l)$ is i.i.d. white noise, representing short-term randomness in the transmission process. Because only aggregate transmission $\Delta \mathcal{B}_{ij}(l)$ is observed, several parameters governing the transmission modifiers are unidentifiable during training and are therefore tuned during model validation.
 
 \paragraph{Seasonal mean modifiers}
 
@@ -174,7 +174,7 @@ This model is equivalent to a Leroux-style conditional autoregressive model \cit
 % https://www.sciencedirect.com/science/article/pii/S1877584511000049
 % https://link.springer.com/chapter/10.1007/978-1-4612-1284-3_4
 
-\paragraph{Persistent deviations}
+\paragraph{Persistent autoregressive deviations}
 The stochastic part $z_{ij}(l)$ evolves according to a stationary AR(2) model with a repeated real root resulting in a critically damped decay response. For each season $i$, state $j$, and week $l$, the recursion is,
 \begin{equation}\label{eq:ar2}
 	z_{ij}(l) = 2 \phi \,z_{ij}(l-1) - \phi^2 z_{ij}(l-2) + \varepsilon_{ij}(l),
@@ -186,7 +186,7 @@ with initialization $z_{ij}(0) = z_{ij}(-1) = 0$. The innovation terms $\bm{\var
 \end{equation}
 which is equivalent to $\bm{\varepsilon}_i(l) \sim \Normal\big(\bm{0}, \omega \bm{Q}(\psi_2)^{-1}\big)$.\\
 
-The model has two tuneable parameters: 1) $\phi$ represents the persistence of deviations from the seasonsal mean. The AR(2) model exhibits structural momentum, and for $\phi < 0.5$ it follows an S-shaped decay back to the seasonal mean transmission on the forecast horizon. 2) $\omega$ is the standard deviation of the persistent shocks driving transmission. \\
+The model has two tuneable parameters: 1) $\phi$ represents the persistence of deviations from the seasonsal mean. The AR(2) model exhibits structural momentum, and for $\phi < 0.5$ it follows an S-shaped decay back to the seasonal mean transmission on the forecast horizon. 2) $\omega$ is the standard deviation of the persistent shocks driving transmission.
 
 \paragraph{Random deviations}
 The stochastic part $w_{ij}(l)$ consists of i.i.d. white noise,
@@ -236,7 +236,7 @@ During a new season we simulate,
 \log\left( \bar{\rho} \right) & \sim \Normal (\mu_{\rho}, \sigma_{\rho}^2), \nonumber \\
 v_{\rho}^{(j)} &\overset{\mathrm{iid}}{\sim} \mathcal{N} \left(u_{\rho}^{(j)}, \sigma_{\rho}^{\text{season}} \right),
 \end{align}
-here, $\mu_{\rho}$, $\sigma_{\rho}$, $\sigma_{\rho}^{\text{state}}$, $u^{(j)}_{\rho}$ and $\sigma^{\text{season}}_{\rho}$ are across-season hyperparameters found during the training. The global case ascertainment and the state-level deviations therefrom are thus re-estimated during forecasting, with the values obtained during training being used as their priors. $f_I$ and $f_R$ are re-estimated in a similar fashion. The deviations from the seasonal mean transmission modifiers, $z_{ij}(t)$ and $w_{ij}(t)$, are also resampled, conditioned on observations from the start of the season up to the forecast date.\\
+where $\mu_{\rho}$, $\sigma_{\rho}$, $\sigma_{\rho}^{\text{state}}$, $u^{(j)}_{\rho}$ and $\sigma^{\text{season}}_{\rho}$ are the across-season hyperparameters found during the training. The global case ascertainment and the state-level deviations are thus re-estimated during forecasting, with the values obtained during training being used as their priors. $f_I$ and $f_R$ are re-estimated in a similar fashion. The deviations from the seasonal mean transmission modifiers, $z_{ij}(t)$ and $w_{ij}(t)$, are also resampled, conditioned on observations from the start of the season up to the forecast date.\\
 
 By re-estimating the global estimates $\bar{\rho}$, $\bar{f_R}$ and $\bar{f_I}$, information about the SIR parameters can be shared across U.S. states and territories, which is especially relevant when incidence in U.S. states or territories peaks asynchronously.\\
 
@@ -257,21 +257,21 @@ Thus, the random walk is added on the log scale to the baseline forecast while p
 \subsection{Validation and Conditional Heteroskedasticity}
 %-----------------------------------------------------------
 
-Three global parameters and one state-specific parameter vector are not identifiable during training and are therefore calibrated using out-of-sample forecast performance. The global parameters are the persistence $\phi$ and innovation standard deviation $\omega$ of the AR(2) persistent deviations, and the standard deviation $\sigma_w$ of the random transmission shocks. The state-specific parameters are the log-scale geometric-random-walk volatilities $\sigma_{\mathrm{GRW},j}$ for U.S. states and territories $j$.
+Three global parameters and one state-specific parameter vector are not identifiable during training and are therefore calibrated using out-of-sample forecast performance. The global parameters are the persistence $\phi$ and innovation standard deviation $\omega$ of the AR(2) persistent transmission deviations, and the standard deviation $\sigma_w$ of the random transmission deviations. The state-specific parameters are the log-scale geometric-random-walk volatilities $\sigma_{\mathrm{GRW},j}$ for U.S. states and territories $j$.\\
 
-We evaluated 125 global configurations defined by
+We evaluate 125 global configurations defined by,
 \[
 \phi \in \{0.30, 0.35, \ldots, 0.50\}, \qquad
 \omega \in \{0.020, 0.025, \ldots, 0.040\}, \qquad
 \sigma_w \in \{0.0025, 0.0050, \ldots, 0.0125\}.
 \]
-For each configuration, we trained the model on all data from $\mathbf{S} = \{2023\text{-}2024,\, 2024\text{-}2025,\, 2025\text{-}2026\}$. We then generated four-week-ahead forecasts for every reference date from October 10, 2026 through December 19, 2026, using each candidate value
+For each configuration, we trained the model on all data from $\mathbf{S} = \{2023\text{-}2024,\, 2024\text{-}2025,\, 2025\text{-}2026\}$. We then generated four-week-ahead forecasts for every reference date from October 10, 2026 through December 26, 2026, using each candidate value,
 \[
-\sigma_{\mathrm{GRW}} \in \{0.125, 0.150, \ldots, 0.275\}.
+\sigma_{\mathrm{GRW}} \in \{0.100, 0.125, \ldots, 0.300\}.
 \]
-This produced 850 candidate combinations per forecast origin. For each global configuration, $\sigma_{\mathrm{GRW},j}$ was selected separately for each state or territory by minimizing its validation score. Because the aggregate score is additive across states, this separable procedure is equivalent to jointly optimizing the global configuration and the state-specific values with respect to the aggregate validation score.\\
+This produced 1000 candidate combinations per forecast origin. For each global configuration, $\sigma_{\mathrm{GRW},j}$ was selected separately for each state or territory by minimizing its WIS on the 2026--2027 data. Because the aggregate score is additive across states, this separable procedure is equivalent to jointly optimizing the global configuration and the state-specific values with respect to the aggregate validation score.\\
 
-Under the primary log-scale criterion, $\mathrm{WIS}_{\log}$, the optimal global configuration was
+Under the log-WIS criterion, the optimal global configuration was,
 \[
 (\phi,\omega,\sigma_w)=(0.35,0.035,0.010),
 \]
@@ -302,7 +302,7 @@ Third, and most importantly, \texttt{SCARCHhierarSIR} introduces a structured st
 \section{Training results}
 %-----------------------------------------------------------
 
-To be updated.
+To be updated.\\
 
 The model was trained for the 2026--2027 season with the hyperparameters fixed at $\alpha_G=\beta_G=0$, $\omega_G=0.001$, and $\phi=0.275$. A dense mass matrix was used on the parameter sets $\left\{ \mu_{\rho}, \sigma_{\rho}, \mu_{f_R}, \sigma_{f_R}, \mu_{f_I}, \sigma_{f_I} \right\}$, and $\left\{ \sigma^{\text{season}}_{f_R}, u^{(i)}_{f_R}, \sigma^{\text{season}}_{f_I}, u^{(i)}_{f_I}, \sigma^{\text{season}}_{\rho}, u^{(i)}_{\rho} \right\}$, which converged after 750 tuning steps, after which 250 samples were drawn on 4 independent chains. All $\hat{R} < 1.1$, indicating good sampling quality. Spatial correlation of the mean across-season modifier trajectories $\Delta \bar{\mathcal{B}_j} (l)$ was moderate ($\psi_1 = 0.45$), while spatial correlation in the within-season stochastic shocks was negligible ($\psi_2 = 0.01$).
 
