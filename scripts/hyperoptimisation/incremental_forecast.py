@@ -54,9 +54,9 @@ def main():
     # parse arguments
     parser = argparse.ArgumentParser()
     parser.add_argument("--run_id", type=str, help="identifier of the run.", default="exclude_None")
-    parser.add_argument("--phi", type=float, help="persistence of ar(2) transmission discrepancies.", default=0.5)
-    parser.add_argument("--omega", type=float, help="innovation stdev of ar(2) transmission discrepancies.", default=0.03)
-    parser.add_argument("--w_sd_hyper", type=float, help="stdev of random transmission discrepancies.", default=0.01/2)
+    parser.add_argument("--phi", type=float, help="persistence of ar(2) transmission discrepancies.", default=0.35)
+    parser.add_argument("--omega", type=float, help="innovation stdev of ar(2) transmission discrepancies.", default=0.035)
+    parser.add_argument("--w_sd_hyper", type=float, help="stdev of random transmission discrepancies.", default=0.01)
     parser.add_argument("--sigma_grw", type=float, help="stdev of geometric random walk added to simulation result.", default=0.2)
     parser.add_argument("--low_storage", type=str_to_bool, help="lower storage use by not saving traces and ppc.", default=True)
     args = parser.parse_args()
@@ -68,9 +68,9 @@ def main():
     # global parameters go here
     ## forecasting settings
     forecast_horizon = 4           # forecast sufficiently ahead to capture peaks
-    n_preoptim = 1000
-    n_sample = 100
-    n_tune = 100
+    n_preoptim = 100
+    n_sample = 2
+    n_tune = 2
     sigma_grw = args.sigma_grw
     sigma_grw_US = 0.15
     model_name = 'SCARCHhierarSIR'
@@ -86,7 +86,7 @@ def main():
     for training_name, season in zip(training_names, seasons):
 
         print(f"\nworking on season {season}, training '{training_name}'")
-        print('~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n')
+        print('~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n')
 
         ## load the model-structural parameters and training metadata
         training_folder = os.path.join(abs_dir, f'../../data/interim/calibration/hierarchical-training/{training_name}')
