@@ -48,8 +48,8 @@ def main():
 
     # global parameters go here
     ## training metadata
-    phi = 0.35
-    omega = 0.025
+    phi = 0.3
+    omega = 0.035
     w_sd_hyper = 0.0125
     training_name = f'exclude_2022-2023-phi_{phi}-omega_{omega}-w_sd_hyper_{w_sd_hyper}'
     training_folder = os.path.join(abs_dir, f'../../data/interim/calibration/hierarchical-training/{training_name}')

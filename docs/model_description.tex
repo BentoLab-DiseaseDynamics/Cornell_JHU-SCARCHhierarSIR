@@ -189,11 +189,12 @@ which is equivalent to $\bm{\varepsilon}_i(l) \sim \Normal\big(\bm{0}, \omega \b
 The model has two tuneable parameters: 1) $\phi$ represents the persistence of deviations from the seasonsal mean. The AR(2) model exhibits structural momentum, and for $\phi < 0.5$ it follows an S-shaped decay back to the seasonal mean transmission on the forecast horizon. 2) $\omega$ is the standard deviation of the persistent shocks driving transmission.
 
 \paragraph{Random deviations}
-The stochastic part $w_{ij}(l)$ consists of i.i.d. white noise,
-\begin{equation}
-    w_{ij}(l) \overset{\mathrm{iid}}{\sim} \Normal(0, \sigma_w^2),
-\end{equation}
-where $\sigma_w$ is a tuneable parameter representing the standard deviation of the random shocks driving transmission. Larger values of $\sigma_w$ will make the SIR model track the observed data more closely, while the relative magnitude of $\omega$ and $\sigma_w$ determines the extent to which deviations from the seasonal mean transmission are split between long-term drift and short-term randomness.
+The stochastic part $w_{ij}(l)$ consists of i.i.d. white noise generated,
+\begin{align}\label{eq:random_transmission_deviations}
+	 \sigma_{w,j} &\sim \HalfNormal(\sigma_{w, \text{hyp}}), \nonumber\\
+	w_{ij}(l) &\sim \Normal(0, \sigma_{w,j}^2).
+\end{align}
+where $\sigma_{w, \text{hyp}}$ is a tuneable parameter representing the standard deviation of the random shocks driving transmission. Larger values of $\sigma_{w, \text{hyp}}$ will make the SIR model track the observed data more closely, while the relative magnitude of $\omega$ and $\sigma_{w, \text{hyp}}$ determines the extent to which deviations from the seasonal mean transmission are split between long-term drift and short-term randomness.
 
 
 %-----------------------------------------------------------
@@ -257,29 +258,29 @@ Thus, the random walk is added on the log scale to the baseline forecast while p
 \subsection{Validation and Conditional Heteroskedasticity}
 %-----------------------------------------------------------
 
-Three global parameters and one state-specific parameter vector are not identifiable during training and are therefore calibrated using out-of-sample forecast performance. The global parameters are the persistence $\phi$ and innovation standard deviation $\omega$ of the AR(2) persistent transmission deviations, and the standard deviation $\sigma_w$ of the random transmission deviations. The state-specific parameters are the log-scale geometric-random-walk volatilities $\sigma_{\mathrm{GRW},j}$ for U.S. states and territories $j$.\\
+Three global parameters and one state-specific parameter vector are not identifiable during training and are therefore calibrated using out-of-sample forecast performance. The global parameters are the persistence $\phi$ and innovation standard deviation $\omega$ of the AR(2) persistent transmission deviations, and the standard deviation $\sigma_{w,\text{hyp}}$ of the random transmission deviations. The state-specific parameters are the log-scale geometric-random-walk volatilities $\sigma_{\mathrm{GRW},j}$ for U.S. states and territories $j$.\\
 
 We evaluate 125 global configurations defined by,
 \[
 \phi \in \{0.30, 0.35, \ldots, 0.50\}, \qquad
 \omega \in \{0.020, 0.025, \ldots, 0.040\}, \qquad
-\sigma_w \in \{0.0025, 0.0050, \ldots, 0.0125\}.
+\sigma_{w, \text{hyp}} \in \{0.0025, 0.0050, \ldots, 0.0125\}.
 \]
-For each configuration, we trained the model on all data from $\mathbf{S} = \{2023\text{-}2024,\, 2024\text{-}2025,\, 2025\text{-}2026\}$. We then generated four-week-ahead forecasts for every reference date from October 10, 2026 through December 26, 2026, using each candidate value,
+For each configuration, we trained the model on all data from $\mathbf{S} = \{2023\text{-}2024,\, 2024\text{-}2025,\, 2025\text{-}2026\}$. We then generated four-week-ahead forecasts for every forecast origin (FluSight reference date) from October 10, 2026 through December 26, 2026, using each candidate value,
 \[
-\sigma_{\mathrm{GRW}} \in \{0.100, 0.125, \ldots, 0.300\}.
+\sigma_{\mathrm{GRW}} \in \{0.100, 0.15, \ldots, 0.300\}.
 \]
-This produced 1000 candidate combinations per forecast origin. For each global configuration, $\sigma_{\mathrm{GRW},j}$ was selected separately for each state or territory by minimizing its WIS on the 2026--2027 data. Because the aggregate score is additive across states, this separable procedure is equivalent to jointly optimizing the global configuration and the state-specific values with respect to the aggregate validation score.\\
+This produced 625 candidate combinations per forecast origin. For each global configuration, $\sigma_{\mathrm{GRW},j}$ was selected separately for each state or territory by minimizing its WIS on the 2026--2027 data. Because the aggregate score is additive across states, this separable procedure is equivalent to jointly optimizing the global configuration and the state-specific values with respect to the aggregate validation score.\\
 
 Under the log-WIS criterion, the optimal global configuration was,
 \[
-(\phi,\omega,\sigma_w)=(0.35,0.035,0.010),
+(\phi,\omega,\sigma_{w, \text{hyp}})=(0.35,0.025,0.0125),
 \]
-with an aggregate score of 0.186. Under raw-count WIS, the optimum was
+with an aggregate score of 0.201. Under raw-count WIS, the optimum was
 \[
-(\phi,\omega,\sigma_w)=(0.30,0.030,0.0125),
+(\phi,\omega,\sigma_{w, \text{hyp}})=(0.30,0.035,0.0125),
 \]
-with a score of 46.274. The log-scale optimum ranked 11th under raw-count WIS, with a score of 46.944. The seven leading configurations under the log-scale criterion spanned less than $0.5\%$ in score, suggesting that validation performance was relatively insensitive for top ranked configurations.\\
+with a score of 63.69. The log-scale optimum ranked second under raw-count WIS, with a score of 64.09 ($-0.6~\%$). The raw-count optimum ranked eight under log WIS, with a score of 0.202 ($-0.5~\%$). We used the parameter set optimal on the raw-count WIS $(\phi,\omega,\sigma_{w, \text{hyp}})=(0.30,0.035,0.0125)$ from January 2, 2027 onward. \\
 
 More populous states generally required smaller $\sigma_{\mathrm{GRW},j}$, indicating that less additional predictive uncertainty was needed to optimize their validation performance. We therefore retained the log-scale optimum for the remainder of the 2026--2027 season.\\
 
@@ -302,28 +303,26 @@ Third, and most importantly, \texttt{SCARCHhierarSIR} introduces a structured st
 \section{Training results}
 %-----------------------------------------------------------
 
-To be updated.\\
-
-The model was trained for the 2026--2027 season with the hyperparameters fixed at $\alpha_G=\beta_G=0$, $\omega_G=0.001$, and $\phi=0.275$. A dense mass matrix was used on the parameter sets $\left\{ \mu_{\rho}, \sigma_{\rho}, \mu_{f_R}, \sigma_{f_R}, \mu_{f_I}, \sigma_{f_I} \right\}$, and $\left\{ \sigma^{\text{season}}_{f_R}, u^{(i)}_{f_R}, \sigma^{\text{season}}_{f_I}, u^{(i)}_{f_I}, \sigma^{\text{season}}_{\rho}, u^{(i)}_{\rho} \right\}$, which converged after 750 tuning steps, after which 250 samples were drawn on 4 independent chains. All $\hat{R} < 1.1$, indicating good sampling quality. Spatial correlation of the mean across-season modifier trajectories $\Delta \bar{\mathcal{B}_j} (l)$ was moderate ($\psi_1 = 0.45$), while spatial correlation in the within-season stochastic shocks was negligible ($\psi_2 = 0.01$).
+The model was trained for the 2026--2027 season with the raw-count WIS optimal global configuration $(\phi,\omega,\sigma_{w, \text{hyp}})=(0.30,0.035,0.0125)$. A dense mass matrix was used on the parameter sets $\left\{ \mu_{\rho}, \sigma_{\rho}, \mu_{f_R}, \sigma_{f_R}, \mu_{f_I}, \sigma_{f_I} \right\}$, and $\left\{ \sigma^{\text{season}}_{f_R}, u^{(i)}_{f_R}, \sigma^{\text{season}}_{f_I}, u^{(i)}_{f_I}, \sigma^{\text{season}}_{\rho}, u^{(i)}_{\rho} \right\}$, which converged after 750 tuning steps, after which 250 samples were drawn on 4 independent chains. All $\hat{R} < 1.1$, indicating good sampling quality. Spatial correlation of the mean across-season modifier trajectories $\Delta \bar{\mathcal{B}_j} (l)$ was moderate ($\psi_1 = 0.41$), as was the spatial correlation in the within-season stochastic shocks ($\psi_2 = 0.56$).
 
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.5\textwidth]{forestplot-alpha_inv.pdf}
-    \caption{\textbf{Inverse overdispersion coefficient of the negative binomial observation model.} Values close to zero converge to a Poisson observation model, which happens in states with few cases. Opposed, states with a lot of cases have more overdispersion. The negative binomial observation model therefore alleviates the Poisson model's shrinking relative dispersion at higher means.}
-    \label{fig:forestplot_alpha_inv}
+    \includegraphics[width=0.5\textwidth]{forestplot-sigma_w.pdf}
+    \caption{\textbf{Standard deviation of the random transmission deviations $\sigma_{w,j}$ (Eq.~\eqref{eq:random_transmission_deviations}).} }
+    \label{fig:forestplot_sigma_w}
 \end{figure}
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.75\textwidth]{forestplot-fI.pdf}
-    \caption{\textbf{Fraction infected at simulation start (Sept 1).} Global, state and season effects.}
+    \caption{\textbf{Fraction infected at simulation start (Aug 15).} Global, state and season effects.}
     \label{fig:forestplot_fI}
 \end{figure}
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.75\textwidth]{forestplot-fR.pdf}
-    \caption{\textbf{Fraction recovered at simulation start (Sept 1).} Global, state and season effects.}
+    \caption{\textbf{Fraction recovered at simulation start (Aug 15).} Global, state and season effects.}
     \label{fig:forestplot_fR}
 \end{figure}
 
@@ -337,7 +336,7 @@ The model was trained for the 2026--2027 season with the hyperparameters fixed a
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.85\textwidth]{NC_2025-2026_goodness-fit.pdf}
-    \caption{\textbf{Goodness-of-fit in North Carolina on the 2025--2026 season.} From top to bottom: 1) Goodness-of-fit to the case data. 2) Across-season mean modifier trajectory in green, within-season modifier trajectory in grey. 3) Stochastic component of the modifier trajectory ($z_{ij}(l)$). 4) Variance of the stochastic model ($\sigma^2_{ij}(l)$). 5) Shocks of the stochastic model ($\varepsilon_{ij}(l)$). Results indicate persistence $\phi$ may be higher than 0.5.}
+    \caption{\textbf{Goodness-of-fit in North Carolina on the 2025--2026 season.} From top to bottom: 1) Goodness-of-fit to the case data. 2) Across-season mean modifier trajectory in green ($\Delta \bar{\mathcal{B}}_{ij}(l)$), within-season modifier trajectory in grey ($\Delta \mathcal{B}_{ij}(l)$). 3) AR(2) component of the modifier trajectory ($z_{ij}(l)$). 4) Shocks of the AR(2) component ($\varepsilon_{ij}(l)$). 5) Shocks of the random component ($w_{ij}(l)$)).}
     \label{fig:goodness-of-fit-NC}
 \end{figure}
 
