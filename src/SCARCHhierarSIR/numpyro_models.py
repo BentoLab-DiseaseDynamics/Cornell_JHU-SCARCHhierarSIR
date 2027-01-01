@@ -16,7 +16,7 @@ import jax
 import numpyro
 import jax.numpy as jnp
 import numpyro.distributions as dist
-from SCARCHhierarSIR.numpyro_utils import  WeightedNB
+from SCARCHhierarSIR.numpyro_utils import  WeightedNB, WeightedPoisson
 from SCARCHhierarSIR.jax_forward_sim_model import forward_sim_jax
 
 
@@ -54,22 +54,21 @@ training_RV_dims = {
     "delta_beta_state_mean": ["modifier", "state"],
 
     # modifier trajectories
+    "w_sd": ["state"],
+    "w": ["modifier", "season", "state"],
     "z": ["modifier", "season", "state"],
     "delta_beta": ["modifier", "season", "state"],
-    "sigma2": ["modifier", "season", "state"],
     "eps": ["modifier", "season", "state"],
 
     # simuation output
     "H": ["season", "state", "observation"],
 
     # observation model
-    "alpha_inv": ["state"],
-    "alpha": ["state"],
     "data": ["season", "state", "observation"]
 }
 
 
-def training_model(data, weights, adj, phi, omega, a_garch, b_garch, spline_basis, args_static, n_states, n_seasons, n_modifiers):
+def training_model(data, weights, adj, phi, omega, w_sd_hyper, spline_basis, args_static, n_states, n_seasons, n_modifiers):
     
     # ============================================================
     # Ascertainment: rho
@@ -180,7 +179,7 @@ def training_model(data, weights, adj, phi, omega, a_garch, b_garch, spline_basi
     L_Q_shocks = jnp.linalg.cholesky(Q_shocks)
     L_cov_shocks = jnp.linalg.solve(L_Q_shocks, I)
 
-    # spatially correlate shocks
+    # spatially correlate AR(2) shocks
     eta_raw = numpyro.sample("eta_raw", dist.Normal(0, 1).expand([n_modifiers - 1, n_seasons, n_states]))
     eta = jnp.einsum("ij,tsj->tsi", L_cov_shocks, eta_raw)
 
@@ -200,24 +199,29 @@ def training_model(data, weights, adj, phi, omega, a_garch, b_garch, spline_basi
     numpyro.deterministic("delta_beta_state_mean", delta_beta_state_mean)
 
     # ============================================================
-    # AR(1) - GARCH(1,1)
+    # z: persistent AR(2) transmission shocks
     # ============================================================
 
     numpyro.deterministic("phi", phi)
-    numpyro.deterministic("a_garch", a_garch)
-    numpyro.deterministic("b_garch", b_garch)
     omega = numpyro.deterministic("omega", omega)
+
+    # ============================================================
+    # w: idd transmission shocks
+    # ============================================================
+
+    w_sd = numpyro.sample("w_sd", dist.HalfNormal(w_sd_hyper).expand([n_states]))
+    w_raw = numpyro.sample("w_raw", dist.Normal(0, 1).expand([n_modifiers, n_seasons, n_states]))
+    w = numpyro.deterministic("w", w_sd * w_raw)
 
     # ============================================================
     # Forward simulation
     # ============================================================
 
-    H_raw, z_raw, sigma2_raw, eps_raw = forward_sim_jax(
+    H_raw, z_raw, eps_raw = forward_sim_jax(
         eta,
         phi,
         omega,
-        a_garch,
-        b_garch,
+        w,
         delta_beta_state_mean,
         rho,
         fI,
@@ -227,19 +231,15 @@ def training_model(data, weights, adj, phi, omega, a_garch, b_garch, spline_basi
 
     H = numpyro.deterministic("H", jax.nn.softplus(H_raw)) # at sample 0 --> H raw can become very negative --> underflows softplus --> H becomes zero --> negative binomial becomes nan
     numpyro.deterministic("z", z_raw)
-    numpyro.deterministic("sigma2", sigma2_raw)
     numpyro.deterministic("eps", eps_raw)
-    numpyro.deterministic("delta_beta", z_raw + delta_beta_state_mean[:, None, :])
+    numpyro.deterministic("delta_beta", delta_beta_state_mean[:, None, :] + z_raw + w)
 
 
     # ============================================================
     # Observation model
     # ============================================================
 
-    alpha_inv = numpyro.sample("alpha_inv", dist.HalfNormal(0.003/3).expand([n_states]))
-    alpha = numpyro.deterministic("alpha", 1.0/alpha_inv)
-
-    numpyro.sample("data", WeightedNB(mu=H, alpha=alpha, weights=weights), obs=data if data is not None else None)
+    numpyro.sample("data", WeightedPoisson(mu=H, weights=weights), obs=data if data is not None else None)
 
     pass
 
@@ -268,8 +268,8 @@ forecasting_RV_dims = {
 
     # modifier trajectories
     "z": ["modifier", "season", "state"],
+    "w": ["modifier", "season", "state"],
     "delta_beta": ["modifier", "season", "state"],
-    "sigma2": ["modifier", "season", "state"],
     "eps": ["modifier", "season", "state"],
 
     # simuation output
@@ -335,26 +335,30 @@ def forecasting_model(data, weights, posterior_params, adj, sigma_grw, args_stat
 
     delta_beta_state_mean = posterior_params['delta_beta_state_mean']
 
-
     # ============================================================
-    # AR(1) - GARCH(1,1)
+    # z: persistent AR(2) transmission shocks
     # ============================================================
 
-    omega = posterior_params['omega']
     phi = posterior_params['phi']
-    a_garch = posterior_params['a_garch']
-    b_garch = posterior_params['b_garch']
+    omega = posterior_params['omega']
+
+    # ============================================================
+    # w: idd transmission shocks
+    # ============================================================
+
+    w_sd = posterior_params['w_sd']
+    w_raw = numpyro.sample("w_raw", dist.Normal(0, 1).expand([n_modifiers, n_seasons, n_states]))
+    w = numpyro.deterministic("w", w_sd * w_raw)
 
     # ===========================================================
     # Forward simulation
     # ============================================================
 
-    H_raw, z_raw, sigma2_raw, eps_raw = forward_sim_jax(
+    H_raw, z_raw, eps_raw = forward_sim_jax(
         eta,
         phi,
         omega,
-        a_garch,
-        b_garch,
+        w,
         delta_beta_state_mean,
         rho,
         fI,
@@ -365,25 +369,24 @@ def forecasting_model(data, weights, posterior_params, adj, sigma_grw, args_stat
     H = numpyro.deterministic("H", jax.nn.softplus(H_raw))
     numpyro.deterministic("z", z_raw,)
     numpyro.deterministic("delta_beta", z_raw + delta_beta_state_mean[:, None, :])
-    numpyro.deterministic("sigma2", sigma2_raw)
     numpyro.deterministic("eps", eps_raw)
 
     # ============================================================
     # Observation model
     # ============================================================
 
-    alpha = 1.0 / posterior_params['alpha_inv'] 
-
     if data is None:
-        numpyro.sample("obs", WeightedNB(mu=H[:,:,:n_observations], alpha=alpha, weights=weights), obs=None)
+        numpyro.sample("obs", WeightedPoisson(mu=H[:,:,:n_observations], weights=weights), obs=None)
     else:
-        numpyro.sample("obs", WeightedNB(mu=H[:,:,:n_observations], alpha=alpha, weights=weights), obs=data[:,:,:n_observations])
+        numpyro.sample("obs", WeightedPoisson(mu=H[:,:,:n_observations], weights=weights), obs=data[:,:,:n_observations])
 
     # ======================================================================
     # Forecast model (model output + NB observation noise + GRW white noise)
     # ======================================================================
 
     if data is None:
+        
+        sigma_grw = jnp.broadcast_to(jnp.asarray(sigma_grw), (n_states,))[:, None]  # Works for float or list of length n_states
 
         # Geometric random walk innovations
         n_forecast = H.shape[2] - n_observations
@@ -394,6 +397,6 @@ def forecasting_model(data, weights, posterior_params, adj, sigma_grw, args_stat
         H_future_rw = H[:, :, n_observations:] * jnp.exp(grw_log_scale[None, :, :])
 
         # Forecast observation model
-        numpyro.sample("pred", dist.NegativeBinomial2(mean=H_future_rw, concentration=alpha[None, :, None]), obs=None)
+        numpyro.sample("pred", dist.Poisson(rate=H_future_rw), obs=None)
 
     pass

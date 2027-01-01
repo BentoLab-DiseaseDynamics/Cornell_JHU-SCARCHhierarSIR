@@ -36,7 +36,7 @@ import numpyro
 numpyro.set_host_device_count(n_chains)
 import arviz # must be after numpyro.infer
 # model package
-from SCARCHhierarSIR.data import get_demography, get_adjacency_matrix, get_NHSN_HRD_data, simout_to_hubverse_admissions, simout_to_hubverse_peak_admissions, simout_to_hubverse_peak_timing, resample_negative_binomial
+from SCARCHhierarSIR.data import get_demography, get_adjacency_matrix, get_NHSN_HRD_data, simout_to_hubverse_admissions, simout_to_hubverse_peak_admissions, simout_to_hubverse_peak_timing
 from SCARCHhierarSIR.numpyro_utils import compute_season_weights, find_map, add_geometric_random_walk
 
 
@@ -48,8 +48,10 @@ def main():
 
     # global parameters go here
     ## training metadata
-    target_accept = 0.95
-    training_name = f'exclude_None-a_garch_0.0-phi_0.275-omega_0.001-targetaccept_{target_accept}'
+    phi = 0.3
+    omega = 0.035
+    w_sd_hyper = 0.0125
+    training_name = f'exclude_2022-2023-phi_{phi}-omega_{omega}-w_sd_hyper_{w_sd_hyper}'
     training_folder = os.path.join(abs_dir, f'../../data/interim/calibration/hierarchical-training/{training_name}')
     ## forecasting settings
     challenge_start_reference_date = datetime(2026, 10, 10) # must be a saturday
@@ -58,10 +60,10 @@ def main():
     n_observations = 52              # use all data available in the forecast season
     forecast_horizon = 20            # forecast sufficiently ahead to capture peaks
     n_preoptim = 5000
-    n_sample = 250
-    n_tune = 250
-    sigma_grw = 0.20
+    n_sample = 100
+    n_tune = 100
     sigma_grw_US = 0.15
+    model_name = 'SCARCHhierarSIR'
 
     ## load the model-structural parameters and training metadata
     with open(os.path.join(training_folder, "model_config.json"), "r") as f:
@@ -69,7 +71,6 @@ def main():
 
     beta = params["beta"]
     gamma = params["gamma"]
-    n_basis = params["n_basis"]
     n_modifiers = params["n_modifiers"]
     modifier_length = params["modifier_length"]
     start_simulation = params["start_simulation"]
@@ -82,8 +83,6 @@ def main():
     n_seasons = 1
     start_calibrations = [datetime(int(season[0:4]), modifier_ref_month, modifier_ref_day) + timedelta(days=start_simulation)]    # calibrations started at same time as simulation
     modifier_reference_dates = [datetime(int(season[0:4]), modifier_ref_month, modifier_ref_day)]
-    model_name = 'SCARCHhierarSIR'
-
 
     # Get US demographics
     # ~~~~~~~~~~~~~~~~~~~
@@ -91,6 +90,15 @@ def main():
     state_fips_index, demo = get_demography()
     n_states = len(demo)
 
+    # Get state-level sigma grw's
+    # ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+    ## load the state-level sigma_grw's
+    df = pd.read_csv(os.path.join(abs_dir, '../hyperoptimisation/state_sigma_assignments.csv'))
+    df = df[df['log_transform'] == True] # optimise for log transformed scores
+    df = df[((df['phi'] == phi) & (df['omega'] == omega) & (df['w_sd_hyper'] == w_sd_hyper))][['location', 'sigma_grw']]
+    df = df.set_index('location').reindex(state_fips_index['fips_state']).reset_index() # make sure they're in the right order
+    sigma_grw = df['sigma_grw'].to_list()
 
     # Get state adjacency matrix
     # ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -141,10 +149,8 @@ def main():
 
         'phi':                      hyperpars['phi'].unique()[0],
         'omega':                    hyperpars['omega'].unique()[0],
-        'a_garch':                  hyperpars['a_garch'].unique()[0],
-        'b_garch':                  hyperpars['b_garch'].unique()[0],
 
-        'alpha_inv':                hyperpars['alpha_inv'].values,
+        'w_sd':                     hyperpars['w_sd'].values,
 
         'delta_beta_state_mean':    np.transpose(hyperpars[[c for c in hyperpars.columns if c.startswith("delta_beta_state_mean_")]].to_numpy())
     }
@@ -348,7 +354,6 @@ def main():
     state_fips_index["fips_state"] = state_fips_index["fips_state"].map("{:02d}".format)
     new_row = pd.DataFrame([{"abbreviation_state": "US", "name_state": "united states", "fips_state": "US"}])
     state_fips_index = pd.concat([state_fips_index, new_row], ignore_index=True)
-
 
     print('\ngenerating diagnostic plots\n', flush=True)
 

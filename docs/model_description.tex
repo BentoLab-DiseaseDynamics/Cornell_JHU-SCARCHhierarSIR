@@ -39,7 +39,7 @@
 \section{Overview}
 %-----------------------------------------------------------
 
-Our methodology consists of two distinct phases. \textbf{Training:} Embeds a forward-simulating SIR model in a Bayesian hierarchical inference framework. Season- and state-specific SIR parameters are modeled as exchangeable draws from shared hyperdistributions, whose posterior is inferred from historical data. \textbf{Forecasting:} Uses the inferred hyperdistributions as informative priors for a Bayesian update of the within-season parameters during an ongoing season, producing four-week-ahead predictive distributions, as well as estimates of peak magnitude and timing that are updated weekly as new data arrive.
+Our methodology consists of three distinct phases. \textbf{Training:} Embeds a forward-simulating SIR model with a time-varying transmission coefficient in a Bayesian hierarchical inference framework. Season- and state-specific SIR parameters are modeled as exchangeable draws from shared hyperdistributions, whose posterior is inferred from historical data. \textbf{Forecasting:} Uses the inferred hyperdistributions as informative priors for a Bayesian update of the within-season parameters during an ongoing season, producing four-week-ahead predictive distributions, as well as estimates of peak magnitude and timing that are updated weekly as new data arrive. \textbf{Validation:} Tunes parameters unidentifiable during training by maximizing out-of-sample four-week ahead forecast accuracy during a leave-one-out cross-validation.
 
 %-----------------------------------------------------------
 \section{Framework components}
@@ -60,7 +60,7 @@ where $S_{ij}(t) + I_{ij}(t) + R_{ij}(t) = 1$. In this model, $\lambda_{ij}(t)$ 
 
 $\Delta \beta_{ij}(t)$ represents a time-varying multiplicative modifier to the baseline transmission coefficient $\beta_0$, obtained by smoothing a piecewise-continuous trajectory of 35 week-long modifiers $\Delta \mathcal{B}_{ij}(l)$ with a Gaussian filter ($\sigma = 1~\text{d.}$). For the influenza season of year $\{\text{X}-\text{X}+1\}$, the first modifier represents 7-14 September of year $\text{X}$ and the last modifier represents 1-7 May of year $\text{X}+1$. Outside of this range, there is no modification of the transmission coefficient and hence $\Delta \beta_{ij}(t)=0$. Simulations are started on August 15 of year $\text{X}$. This approach extends the flexibility of the SIR model, allowing it to better capture complex patterns in the observed incidence data, effectively acting as a discrepancy model in the transmission domain \citep{osthus2019}.
 
-\paragraph{Observations} We model weekly new hospital admissions as partially observed realizations of infection incidence, which are treated as approximately contemporaneous with incidence. Let \( I_{ij}^{\text{new}}(t) = \lambda_{ij}(t) S_{ij}(t) T \) denote the incidence of new infections at time \(t\), with $T$ equal to the total population. 
+\paragraph{Observations} We model weekly new hospital admissions as partially observed realizations of infection incidence, which are treated as approximately contemporaneous with incidence. We thus functionally ignore the one-to-two week delay between infection and hospitalisation. Let \( I_{ij}^{\text{new}}(t) = \lambda_{ij}(t) S_{ij}(t) T \) denote the incidence of new infections at time \(t\), with $T$ equal to the total population. 
 \begin{equation}\label{eq:observed_states}
     \text{H}^{\text{adm}}_{ij}(t) 
     = \textcolor{red}{\rho_{ij}} \int_{t-7}^{t} I^{\text{new}}_{ij}(s - \theta)\, ds,
@@ -75,7 +75,7 @@ where \( \rho_{ij} \) is the ascertainment probabilities for hospital admissions
 \end{align}
 Here $f_{I,ij}$ represents the initial fraction of the population of U.S.\ state or territory $j$ infected at the start of season $i$, and $f_{R,ij}$ represents the initial fraction of the population with immunity to influenza.\\
 
-Due to its simplicity, the model is integrated using the second-order accurate Heun's method \citep{heun1900}, implemented via the \texttt{diffrax} library in \texttt{jax} \citep{kidger2021}. To improve gradient stability, we employ a fixed step size of 3.5 days, which corresponds to the shortest timescale in the model. In practice, we omit simulating the recovered compartment to further accelerate computations.
+Due to its simplicity, the model is integrated using the second-order accurate Heun's method \citep{heun1900}, implemented via the \texttt{diffrax} library in \texttt{jax} \citep{kidger2021}. To improve gradient stability, we employ a fixed step size of 3.5 days, which corresponds to the shortest timescale in the model. In practice, we do not simulate the recovered compartment to further accelerate computations.
 
 %-----------------------------------------------------------
 \subsection{Bayesian hierarchical inference framework}
@@ -107,10 +107,10 @@ The initial fraction of recovered $f_R$ in season $i$, U.S.\ state $j$ is modele
     \sigma^{\text{state}}_{f_R} &\sim \HalfNormal\!\left(1/25\right), \nonumber\\
     u^{(i)}_{f_R}, u^{(j)}_{f_R} & \overset{\mathrm{iid}}{\sim}\Normal(0,1),
 \end{align}
-The prior on $\text{logit} \left(\bar{f}_R\right)$ places the population-mean immunity at $37.5\pm10.0\%$, which results in an effective reproduction number of $R_e = 1 \given \Delta \beta_{ij}(t) = 0$ at the start of the influenza season, anchoring the model's transmission modifiers, consistent with \texttt{hierarchSIR}.
+The prior on $\text{logit} \left(\bar{f}_R\right)$ places the population-mean immunity at $37.5\pm10.0\%$, which results in an effective reproduction number of $R_e = 1 \given \Delta \beta_{ij}(t) = 0$ at the start of the influenza season, anchoring the model's transmission modifiers, consistent with \texttt{hierarchSIR} \citep{alleman2026}.
 
 %-----------------------------------------------------------
-\subsubsection*{Spatially Correlated AR(2)--GARCH(1,1) Transmission Modifiers}\label{sec:argarch}
+\subsubsection*{Stochastic, Spatially correlated, Autogressive Transmission Modifiers}\label{sec:scar2}
 %-----------------------------------------------------------
 
 \paragraph{Structure of the transmission modifiers} The effective transmission coefficient on day $t$ in season $i$ and state $j$ in the SIR model is,
@@ -119,10 +119,9 @@ The prior on $\text{logit} \left(\bar{f}_R\right)$ places the population-mean im
 \end{equation}
 where the modifier trajectory $\Delta \beta_{ij}(t)$ is obtained by smoothing a piecewise-continuous trajectory of 32 week-long modifiers $\Delta \mathcal{B}_{ij}(l)$ (indexed $l$) with a Gaussian filter ($\sigma = 1~\text{d.}$), which are in turn modeled as a stochastic structured time series,
 \begin{equation}
-    \Delta \mathcal{B}_{ij} (l) = \Delta\bar{\mathcal{B}_{j}}(l) + z_{ij}(l),
+    \Delta \mathcal{B}_{ij} (l) = \Delta\bar{\mathcal{B}_{j}}(l) + z_{ij}(l) + w_{ij}(l),
 \end{equation}
-where $\Delta\bar{\mathcal{B}_{j}}(l)$ is the seasonal mean modifier component in U.S.\ state or territory $j$ in week $l$, and $z_{ij}(l)$ is the corresponding stochastic AR(2)--GARCH(1,1) component \citep{bollerslev1986}, which represents the current week's deviation from the seasonal mean modifier.
-
+where $\Delta\bar{\mathcal{B}_{j}}(l)$ is the seasonal mean modifier component in U.S.\ state or territory $j$ in week $l$. $z_{ij}(l)$ is a stochastic, critically damped AR(2) model, which represents persistent long-term drift from the seasonal mean modifier (for instance, due to the co-circulation of multiple type or subtypes), and $w_{ij}(l)$ is i.i.d. white noise, representing short-term randomness in the transmission process. Because only aggregate transmission $\Delta \mathcal{B}_{ij}(l)$ is observed, several parameters governing the transmission modifiers are unidentifiable during training and are therefore tuned during model validation.
 
 \paragraph{Seasonal mean modifiers}
 
@@ -175,27 +174,31 @@ This model is equivalent to a Leroux-style conditional autoregressive model \cit
 % https://www.sciencedirect.com/science/article/pii/S1877584511000049
 % https://link.springer.com/chapter/10.1007/978-1-4612-1284-3_4
 
-\paragraph{Stochastic deviations}
-The stochastic part $z_{ij}(l)$ evolves according to a stationary AR(2) model with a repeated real root resulting in a critically damped decay response, whose innovation variance follows a GARCH(1,1) model. For each season $i$, state $j$, and week $l$, the recursion is,
-\begin{align}
-	z_{ij}(l) &= 2 \phi \,z_{ij}(l-1) - \phi^2 z_{ij}(l-2) + \varepsilon_{ij}(l), \\ \label{eq:ar1}
-	\varepsilon_{ij}(l) &= v_{ij}(l)\,\sigma_{ij}(l), \\
-    \sigma^2_{ij}(l) &= \omega_G + \alpha_G \,\varepsilon^2_{ij}(l-1) + \beta_G\,\sigma^2_{ij}(l-1),
-\end{align}
-with initialization $z_{ij}(0) = z_{ij}(-1) = 0$ and $\varepsilon_{ij}(0) = 0$. The innovation terms $\bm{v}_i(l) = (v_{i1}, \ldots, v_{iS})^T$ driving the system are spatially correlated across U.S.\ states and territories using a Leroux CAR model \citep{leroux2000},
-\begin{equation}
-    \bm{v}_i(l) = \bm{L}(\psi_2)^{-\top}\, \bm{u}_i(l), 
-    \qquad u_{ij}(l) \overset{\mathrm{iid}}{\sim} \Normal(0, 1),
+\paragraph{Persistent autoregressive deviations}
+The stochastic part $z_{ij}(l)$ evolves according to a stationary AR(2) model with a repeated real root resulting in a critically damped decay response. For each season $i$, state $j$, and week $l$, the recursion is,
+\begin{equation}\label{eq:ar2}
+	z_{ij}(l) = 2 \phi \,z_{ij}(l-1) - \phi^2 z_{ij}(l-2) + \varepsilon_{ij}(l),
 \end{equation}
-resulting in $\bm{v}_i(l) \sim \Normal\big(\bm{0}, \bm{Q}(\psi_2)^{-1}\big)$.\\
+with initialization $z_{ij}(0) = z_{ij}(-1) = 0$. The innovation terms $\bm{\varepsilon}_{i}(l) = (\varepsilon_{i1}, \ldots, \varepsilon_{iS})^T$ driving the system are again spatially correlated across U.S.\ states and territories using a Leroux CAR model \citep{leroux2000},
+\begin{equation}
+    \bm{\varepsilon}_i(l) = \bm{L}(\psi_2)^{-\top}\, \bm{u}_i(l), 
+    \qquad u_{ij}(l) \overset{\mathrm{iid}}{\sim} \Normal(0, \omega^2),
+\end{equation}
+which is equivalent to $\bm{\varepsilon}_i(l) \sim \Normal\big(\bm{0}, \omega \bm{Q}(\psi_2)^{-1}\big)$.\\
 
-Equation~\eqref{eq:ar1} represents the AR(2) model governing deviations from the seasonal mean modifier, with persistence $\phi$. The AR(2) model exhibits structural momentum, and for $\phi < 0.5$ it follows an S-shaped decay back to the seasonal mean transmission on the forecast horizon. The GARCH(1,1) process governs the time-varying innovation variance, where $\omega_G$ controls the baseline variance, $\alpha_G$ captures the sensitivity of the system's volatility to new shocks, and $\beta_G$ controls persistence of its volatility.\\
+The model has two tuneable parameters: 1) $\phi$ represents the persistence of deviations from the seasonsal mean. The AR(2) model exhibits structural momentum, and for $\phi < 0.5$ it follows an S-shaped decay back to the seasonal mean transmission on the forecast horizon. 2) $\omega$ is the standard deviation of the persistent shocks driving transmission.
 
-We assume $\beta_G = 0$ for the sake of simplicity, and treat $\phi$, $\omega_G$ and $\alpha_G$ as hyperparameters that must be tuned to maximize 4-week ahead predictive accuracy by performing a grid search on validation data.
+\paragraph{Random deviations}
+The stochastic part $w_{ij}(l)$ consists of i.i.d. white noise generated,
+\begin{align}\label{eq:random_transmission_deviations}
+	 \sigma_{w,j} &\sim \HalfNormal(\sigma_{w, \text{hyp}}), \nonumber\\
+	w_{ij}(l) &\sim \Normal(0, \sigma_{w,j}^2).
+\end{align}
+where $\sigma_{w, \text{hyp}}$ is a tuneable parameter representing the standard deviation of the random shocks driving transmission. Larger values of $\sigma_{w, \text{hyp}}$ will make the SIR model track the observed data more closely, while the relative magnitude of $\omega$ and $\sigma_{w, \text{hyp}}$ determines the extent to which deviations from the seasonal mean transmission are split between long-term drift and short-term randomness.
 
 
 %-----------------------------------------------------------
-\section{Training and Forecasting}
+\section{Training, Forecasting and Validation}
 \subsection{Training}
 %-----------------------------------------------------------
  
@@ -209,18 +212,14 @@ A training dataset $\bm{D}$ spans at least one prior influenza season:
 \begin{equation}
     \bm{D} = \bigl\{ D_{ij}\ \forall\ i \in \bm{S},\ j \in \bm{T} \bigr\},
 \end{equation}
-Here, $\bm{S} = \{2023\text{-}2024,\, 2024\text{-}2025,\, 2025\text{-}2026\}$ is the set of training seasons, $\bm{T}$ is the set of U.S.\ states and territories, and $D_{ij}$ is the NHSN HRD lab-confirmed hospital admissions for influenza in season $i$ and U.S.\ state or territory $j$. We represent an individual observed time series in season $i$ and U.,S\ state or territory $j$ as $y_{j,k}(t)$ and the corresponding simulation as $\hat{y}_{j,k}(t)$.\\
+Here, $\bm{S} = \{2023\text{-}2024,\, 2024\text{-}2025,\, 2025\text{-}2026\}$ is the set of training seasons, $\bm{T}$ is the set of U.S.\ states and territories, and $D_{ij}$ is the NHSN HRD lab-confirmed hospital admissions for influenza in season $i$ and U.S.\ state or territory $j$. We represent an individual observed time series in season $i$ and U.,S\ state or territory $j$ as $y_{j,k}(t)$ and the corresponding simulation as $\hat{y}_{j,k}(t) =  \text{H}^{\text{adm}}_{ij}(t)$ (Eq.~\eqref{eq:observed_states}).\\
  
  
-To match the forward simulation to the observed data, we employ a weighted Negative Binomial log-likelihood function for count data, 
+To match the forward simulation to the observed data, we employ a weighted Poisson log-likelihood function for count data, 
 \begin{equation}
-    \log \mathcal{L}(\bm{D} \given \bm{\Theta}) = \sum_{i}\sum_{j}\sum_{t}\, w_{ij} \cdot \log p \!\left(y_{ij}(t) \given \mu = \hat{y}_{ij}(t),\, \alpha^{-1}_{j}\right),
+    \log \mathcal{L}(\bm{D} \given \bm{\Theta}) = \sum_{i}\sum_{j}\sum_{t}\, w_{ij} \cdot \log p \!\left(y_{ij}(t) \given \mu = \hat{y}_{ij}(t)\right),
 \end{equation}
-where $p(y \given \mu, \alpha^{-1})$ is the negative binomial probability mass function with mean $\mu$ and overdispersion parameter $\alpha^{-1}$. We allow the overdispersion to vary by state,
-\begin{equation}
-    \alpha^{-1}_j \sim \HalfNormal\! \left( 0.003/3 \right),
-\end{equation}
-where the strong halfnormal prior shrinks the negative binomial to a Poisson distribution where possible, with the scale of $\sigma=0.001$ determined on a trial-and-error basis by assessing the coverage of the 95~\% confidence interval on the training data.\\
+where $p(y \given \mu)$ is the Poisson probability mass function with mean $\mu$. Our choice to work with a Poisson rather than a negative binomial observation process, as well as to have random transmission shocks $w_{ij}(l)$, reflects our belief that uncertainty lives in the transmission process rather than in the observation process. \\
 
 The season-state weights $w_{ij}$ normalize all observed time series so that no single large-epidemic season or high-burden state dominates the likelihood,
 \begin{equation}
@@ -238,20 +237,56 @@ During a new season we simulate,
 \log\left( \bar{\rho} \right) & \sim \Normal (\mu_{\rho}, \sigma_{\rho}^2), \nonumber \\
 v_{\rho}^{(j)} &\overset{\mathrm{iid}}{\sim} \mathcal{N} \left(u_{\rho}^{(j)}, \sigma_{\rho}^{\text{season}} \right),
 \end{align}
-here, $\mu_{\rho}$, $\sigma_{\rho}$, $\sigma_{\rho}^{\text{state}}$, $u^{(j)}_{\rho}$ and $\sigma^{\text{season}}_{\rho}$ are hyperparameters found during the training. The global case ascertainment and the state-level deviations therefrom are thus re-estimated during forecasting, with the values obtained during training being used as their priors. $f_I$ and $f_R$ follow a similar structure. The AR(2)--GARCH(1,1) stochastic trajectory $z_{ij}(t)$ is also resampled, conditioned on observations from the start of the season up to the forecast date.\\
+where $\mu_{\rho}$, $\sigma_{\rho}$, $\sigma_{\rho}^{\text{state}}$, $u^{(j)}_{\rho}$ and $\sigma^{\text{season}}_{\rho}$ are the across-season hyperparameters found during the training. The global case ascertainment and the state-level deviations are thus re-estimated during forecasting, with the values obtained during training being used as their priors. $f_I$ and $f_R$ are re-estimated in a similar fashion. The deviations from the seasonal mean transmission modifiers, $z_{ij}(t)$ and $w_{ij}(t)$, are also resampled, conditioned on observations from the start of the season up to the forecast date.\\
 
-The cross-season hyperdistributions $\bm{\Psi}$ are therefore used as prior distributions for the inference of the forward simulation model's within-season parameters during the ongoing influenza season. The Bayesian approach to training and forecasting aligns naturally with the probabilistic nature of disease forecasting. Early in the season, when limited data are available, forecasts will be heavily informed by historical patterns, reflecting the average trends from previous years. As the season progresses and more data accumulate, the influence of the historical priors will naturally diminish. 
+By re-estimating the global estimates $\bar{\rho}$, $\bar{f_R}$ and $\bar{f_I}$, information about the SIR parameters can be shared across U.S. states and territories, which is especially relevant when incidence in U.S. states or territories peaks asynchronously.\\
+
+The cross-season hyperdistributions $\bm{\Psi}$ are therefore used as prior distributions for the inference of the forward simulation model's within-season parameters during the ongoing influenza season. The Bayesian approach to training and forecasting aligns naturally with the probabilistic nature of disease forecasting. Early in the season, when limited data are available, forecasts will be heavily informed by historical patterns, reflecting the average trends from previous years. As the season progresses and more data accumulate, the influence of the historical priors will naturally diminish.\\
+
+During forecasting, we introduce an additional state-specific calibration parameter to adjust predictive uncertainty. For state or territory $j$ and forecast week $l = T+1,\ldots,T+4$, the baseline simulated hospital-admission mean $\text{H}^{\text{adm}}_{j}(l)$ is multiplied by a geometric-random-walk,
+\begin{align}
+    \widetilde{\text{H}}^{\text{adm}}_{j}(l)
+    &= \text{H}^{\text{adm}}_{j}(l) \exp\{G_{j}(l)\}, \nonumber \\
+    G_{j}(l) &= \sum_{r=T+1}^{l} \varepsilon_{j}(r), \nonumber \\
+    \varepsilon_{j}(r)
+    &\overset{\mathrm{iid}}{\sim}
+    \mathcal{N}\left(0, \sigma_{\text{GRW},j}^{2}\right).
+\end{align}
+Thus, the random walk is added on the log scale to the baseline forecast while preserving its week-to-week dynamics. Conditional on the baseline trajectory and before observation noise, the multiplicative factor has median one, so the median forecast is unchanged while the predictive distribution is broadened. The parameter $\sigma_{\text{GRW},j}$ controls the weekly log-scale volatility for state $j$, and can be tuned on validation data to minimize forecast WIS.
 
 %-----------------------------------------------------------
-\subsection{Hypertuning}
+\subsection{Validation and Conditional Heteroskedasticity}
 %-----------------------------------------------------------
 
+Three global parameters and one state-specific parameter vector are not identifiable during training and are therefore calibrated using out-of-sample forecast performance. The global parameters are the persistence $\phi$ and innovation standard deviation $\omega$ of the AR(2) persistent transmission deviations, and the standard deviation $\sigma_{w,\text{hyp}}$ of the random transmission deviations. The state-specific parameters are the log-scale geometric-random-walk volatilities $\sigma_{\mathrm{GRW},j}$ for U.S. states and territories $j$.\\
 
-The parameters governing the AR(2)--GARCH process, $\phi$, $\omega_G$, $\alpha_G$, and $\beta_G$, are treated as hyperparameters rather than inferred jointly with the remaining model parameters. This distinction is motivated by the weak identifiability of the GARCH parameters from the training likelihood. In particular, increasing the innovation variance allows the stochastic component to absorb increasingly large discrepancies between the forward simulation and the observations. Without external constraints on these parameters, the resulting model can attribute observation-level variation to process noise, leading to overfitting and limiting the interpretability and forecasting utility of the stochastic component.\\
+We evaluate 125 global configurations defined by,
+\[
+\phi \in \{0.30, 0.35, \ldots, 0.50\}, \qquad
+\omega \in \{0.020, 0.025, \ldots, 0.040\}, \qquad
+\sigma_{w, \text{hyp}} \in \{0.0025, 0.0050, \ldots, 0.0125\}.
+\]
+For each configuration, we trained the model on all data from $\mathbf{S} = \{2023\text{-}2024,\, 2024\text{-}2025,\, 2025\text{-}2026\}$. We then generated four-week-ahead forecasts for every forecast origin (FluSight reference date) from October 10, 2026 through December 26, 2026, using each candidate value,
+\[
+\sigma_{\mathrm{GRW}} \in \{0.100, 0.15, \ldots, 0.300\}.
+\]
+This produced 625 candidate combinations per forecast origin. For each global configuration, $\sigma_{\mathrm{GRW},j}$ was selected separately for each state or territory by minimizing its WIS on the 2026--2027 data. Because the aggregate score is additive across states, this separable procedure is equivalent to jointly optimizing the global configuration and the state-specific values with respect to the aggregate validation score.\\
 
-Ideally, these hyperparameters would therefore be selected according to out-of-sample predictive performance rather than inferred from the training likelihood. We propose to perform leave-one-season-out cross-validation over the historical influenza seasons. For each held-out season, the model is trained on all remaining seasons, and forecasts are generated sequentially throughout the held-out season using only information available up to each forecast date. Predictive accuracy is then evaluated using the same scoring rules used for operational forecasting. This procedure is repeated over a predefined grid of values for $(\phi,\omega_G,\alpha_G,\beta_G)$, and the combination yielding the best average predictive performance across held-out seasons is selected.\\
+Under the log-WIS criterion, the optimal global configuration was,
+\[
+(\phi,\omega,\sigma_{w, \text{hyp}})=(0.35,0.025,0.0125),
+\]
+with an aggregate score of 0.201. Under raw-count WIS, the optimum was
+\[
+(\phi,\omega,\sigma_{w, \text{hyp}})=(0.30,0.035,0.0125),
+\]
+with a score of 63.69. The log-scale optimum ranked second under raw-count WIS, with a score of 64.09 ($-0.6~\%$). The raw-count optimum ranked eight under log WIS, with a score of 0.202 ($-0.5~\%$). We used the parameter set optimal on the raw-count WIS $(\phi,\omega,\sigma_{w, \text{hyp}})=(0.30,0.035,0.0125)$ from January 2, 2027 onward. \\
 
-For the 2026--2027 forecasting season, however, the available historical data are insufficient to perform this procedure reliably. The hierarchical model requires at least three seasons for training, leaving too few independent seasons for meaningful leave-one-season-out validation. Generating synthetic seasons to augment the validation set is not preferred because the true distribution of plausible influenza seasons is unknown, evolving and auto-regressive, introducing potential bias. In spite, to operationally test our model and make the bare minimum inferences about hyperparameters, we constructed one synthetic season by averaging the available case data and negatively biasing transmission prior to December, and positively biasing it in January and February. Based on this analysis, we fixed the stochastic-process hyperparameters for the 2026--2027 season at $\alpha_G=\beta_G=0$, $\omega_G=0.001$, and $\phi=0.275$. These values result in a homoskedastic autoregressive stochastic component with moderate persistence, which we consider a safe choice for the initial deployment of the model.
+More populous states generally required smaller $\sigma_{\mathrm{GRW},j}$, indicating that less additional predictive uncertainty was needed to optimize their validation performance. We therefore retained the log-scale optimum for the remainder of the 2026--2027 season.\\
+
+For subsequent seasons, two extensions could be considered. First, the current validation exercise could be replaced by leave-one-season-out cross-validation across all historical seasons. In each fold, candidate configurations ranked by their mean held-out WIS. This would reduce the dependence of model selection on a single validation period.\\
+
+Second, the optimal level of additional predictive uncertainty may vary within an influenza season. Because WIS balances calibration and sharpness, it penalizes both overconfident and unnecessarily diffuse predictive distributions. An adaptive alternative would therefore re-estimate $\sigma_{\mathrm{GRW},j}$ dynamically at each forecast origin using only a rolling window of the preceding $n$ weeks. Recently accurate forecasts would generally lead to smaller values of $\sigma_{\mathrm{GRW},j}$ and sharper predictive distributions. If recent performance is representative of subsequent performance, this could reduce WIS. If conditions change, however, the resulting forecasts could be overconfident and incur larger penalties. This proposal amounts to testing whether recent forecast errors contain information about near-term predictive uncertainty beyond that already captured by the model. It could be evaluated by estimating $\sigma_{\mathrm{GRW},j}$ separately for each candidate window length and selecting $n$ through leave-one-season-out cross-validation. A long optimal window would suggest that recent errors provide little additional information about near-term uncertainty, consistent with slowly varying or weakly clustered volatility.\\
 
 
 %-----------------------------------------------------------
@@ -262,32 +297,32 @@ The \texttt{SCARCHhierarSIR} model extends the original \texttt{hierarchSIR} mod
 
 Second, the computational framework has been substantially revised. Forward simulations are now performed using \texttt{diffrax}, a \texttt{JAX}-based library for differentiable numerical integration, enabling automatic differentiation, just-in-time compilation, and efficient batched simulation across states and seasons. The Bayesian inference layer is implemented in \texttt{NumPyro}, which is also built on \texttt{JAX}. This common computational framework allows the forward simulator and its gradients to be integrated directly into the probabilistic model without requiring an interface between separate programming environments. This in turn opens the door to efficient gradient-based exploration of the posterior using the No-U-Turn Sampler (NUTS) \citep{hoffman2011}. In contrast, the original \texttt{hierarchSIR} model implemented the forward simulation in \texttt{C++}, while the posterior model was implemented in \texttt{Python} and sampled using the Goodman--Weare ensemble sampler through \texttt{emcee}. The resulting \texttt{JAX}/\texttt{NumPyro} implementation substantially reduces the computational resources required for model training relative to \texttt{hierarchSIR}.\\
 
-Third, and most importantly, \texttt{SCARCHhierarSIR} introduces a structured stochastic model for the time-varying transmission modifier. The modifier at each week is represented as the sum of a seasonal mean component and a stochastic deviation from that mean, with the latter generated by a spatially correlated AR(2)--GARCH(1,1) process. The AR(2) component captures the persistence of deviations from the typical seasonal trajectory, allowing an unusually high or low transmission period to influence subsequent weeks. The GARCH(1,1) component allows the magnitude of these stochastic deviations to vary over time, producing greater forecast uncertainty when the trajectory departs substantially from the seasonal mean. This provides a mechanism for the predictive distribution to adapt its width to the magnitude of observed departures from typical seasonal dynamics, which may improve probabilistic forecast performance as measured by the Weighted Interval Score (WIS). The contribution of this stochastic component to forecasting performance will be evaluated prospectively beginning with the 2027--2028 forecasting season. In contrast, the time-varying transmission modifier in \texttt{hierarchSIR} was modeled over a two-week window and subsequently reverted to the seasonal mean, without a persistent stochastic process governing deviations from that mean.
+Third, and most importantly, \texttt{SCARCHhierarSIR} introduces a structured stochastic model for the time-varying transmission modifier. The modifier at each week is represented as the sum of three components: 1) Seasonal mean transmission, which represents the average transmission learned from all historical seasons. 2) A structurally persistent drift from the seasonal mean transmission modeled as a critically damped AR(2) stochastic process, which can represent the emergence of a co-circulating influenza type or subtype, or deviations in weather conditions. 3) Random, unstructured deviations from seasonal mean transmission that arise from unmodeled dynamics. The parameters of this structured stochastic model are not identifiable from the training dataset and must be tuned on left-out data during model validation.
 
 %-----------------------------------------------------------
 \section{Training results}
 %-----------------------------------------------------------
 
-The model was trained for the 2026--2027 season with the hyperparameters fixed at $\alpha_G=\beta_G=0$, $\omega_G=0.001$, and $\phi=0.275$. A dense mass matrix was used on the parameter sets $\left\{ \mu_{\rho}, \sigma_{\rho}, \mu_{f_R}, \sigma_{f_R}, \mu_{f_I}, \sigma_{f_I} \right\}$, and $\left\{ \sigma^{\text{season}}_{f_R}, u^{(i)}_{f_R}, \sigma^{\text{season}}_{f_I}, u^{(i)}_{f_I}, \sigma^{\text{season}}_{\rho}, u^{(i)}_{\rho} \right\}$, which converged after 750 tuning steps, after which 250 samples were drawn on 4 independent chains. All $\hat{R} < 1.1$, indicating good sampling quality. Spatial correlation of the mean across-season modifier trajectories $\Delta \bar{\mathcal{B}_j} (l)$ was moderate ($\psi_1 = 0.45$), while spatial correlation in the within-season stochastic shocks was negligible ($\psi_2 = 0.01$).
+The model was trained for the 2026--2027 season with the raw-count WIS optimal global configuration $(\phi,\omega,\sigma_{w, \text{hyp}})=(0.30,0.035,0.0125)$. A dense mass matrix was used on the parameter sets $\left\{ \mu_{\rho}, \sigma_{\rho}, \mu_{f_R}, \sigma_{f_R}, \mu_{f_I}, \sigma_{f_I} \right\}$, and $\left\{ \sigma^{\text{season}}_{f_R}, u^{(i)}_{f_R}, \sigma^{\text{season}}_{f_I}, u^{(i)}_{f_I}, \sigma^{\text{season}}_{\rho}, u^{(i)}_{\rho} \right\}$, which converged after 750 tuning steps, after which 250 samples were drawn on 4 independent chains. All $\hat{R} < 1.1$, indicating good sampling quality. Spatial correlation of the mean across-season modifier trajectories $\Delta \bar{\mathcal{B}_j} (l)$ was moderate ($\psi_1 = 0.41$), as was the spatial correlation in the within-season stochastic shocks ($\psi_2 = 0.56$).
 
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.5\textwidth]{forestplot-alpha_inv.pdf}
-    \caption{\textbf{Inverse overdispersion coefficient of the negative binomial observation model.} Values close to zero converge to a Poisson observation model, which happens in states with few cases. Opposed, states with a lot of cases have more overdispersion. The negative binomial observation model therefore alleviates the Poisson model's shrinking relative dispersion at higher means.}
-    \label{fig:forestplot_alpha_inv}
+    \includegraphics[width=0.5\textwidth]{forestplot-sigma_w.pdf}
+    \caption{\textbf{Standard deviation of the random transmission deviations $\sigma_{w,j}$ (Eq.~\eqref{eq:random_transmission_deviations}).} }
+    \label{fig:forestplot_sigma_w}
 \end{figure}
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.75\textwidth]{forestplot-fI.pdf}
-    \caption{\textbf{Fraction infected at simulation start (Sept 1).} Global, state and season effects.}
+    \caption{\textbf{Fraction infected at simulation start (Aug 15).} Global, state and season effects.}
     \label{fig:forestplot_fI}
 \end{figure}
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.75\textwidth]{forestplot-fR.pdf}
-    \caption{\textbf{Fraction recovered at simulation start (Sept 1).} Global, state and season effects.}
+    \caption{\textbf{Fraction recovered at simulation start (Aug 15).} Global, state and season effects.}
     \label{fig:forestplot_fR}
 \end{figure}
 
@@ -301,7 +336,7 @@ The model was trained for the 2026--2027 season with the hyperparameters fixed a
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.85\textwidth]{NC_2025-2026_goodness-fit.pdf}
-    \caption{\textbf{Goodness-of-fit in North Carolina on the 2025--2026 season.} From top to bottom: 1) Goodness-of-fit to the case data. 2) Across-season mean modifier trajectory in green, within-season modifier trajectory in grey. 3) Stochastic component of the modifier trajectory ($z_{ij}(l)$). 4) Variance of the stochastic model ($\sigma^2_{ij}(l)$). 5) Shocks of the stochastic model ($\varepsilon_{ij}(l)$). Results indicate persistence $\phi$ may be higher than 0.5.}
+    \caption{\textbf{Goodness-of-fit in North Carolina on the 2025--2026 season.} From top to bottom: 1) Goodness-of-fit to the case data. 2) Across-season mean modifier trajectory in green ($\Delta \bar{\mathcal{B}}_{ij}(l)$), within-season modifier trajectory in grey ($\Delta \mathcal{B}_{ij}(l)$). 3) AR(2) component of the modifier trajectory ($z_{ij}(l)$). 4) Shocks of the AR(2) component ($\varepsilon_{ij}(l)$). 5) Shocks of the random component ($w_{ij}(l)$)).}
     \label{fig:goodness-of-fit-NC}
 \end{figure}
 
