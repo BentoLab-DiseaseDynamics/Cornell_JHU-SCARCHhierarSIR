@@ -174,13 +174,14 @@ dmypy.json
 
 ## Training
 data/interim/calibration/hierarchical-training/*
-!data/interim/calibration/hierarchical-training/exclude_None-a_garch_0.0-phi_0.275-omega_0.001-targetaccept_0.95
+!data/interim/calibration/hierarchical-training/exclude_2022-2023-phi_0.3-omega_0.035-w_sd_hyper_0.0125
 
-data/interim/calibration/hierarchical-training/exclude_None-a_garch_0.0-phi_0.275-omega_0.001-targetaccept_0.95/posterior_predictive.nc
-data/interim/calibration/hierarchical-training/exclude_None-a_garch_0.0-phi_0.275-omega_0.001-targetaccept_0.95/trace.nc
+data/interim/calibration/hierarchical-training/exclude_2022-2023-phi_0.3-omega_0.035-w_sd_hyper_0.0125/posterior_predictive.nc
+data/interim/calibration/hierarchical-training/exclude_2022-2023-phi_0.3-omega_0.035-w_sd_hyper_0.0125/trace.nc
 
 ## Forecasting
 data/interim/calibration/forecast/exclude_None-*/reference_date-*
+data/interim/calibration/forecast/exclude_2022-2023-*/reference_date-*
 
 ## Hyperoptimisation
 data/interim/calibration/incremental_forecast/*/*/
