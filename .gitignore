@@ -181,6 +181,7 @@ data/interim/calibration/hierarchical-training/exclude_2022-2023-phi_0.3-omega_0
 
 ## Forecasting
 data/interim/calibration/forecast/exclude_None-*/reference_date-*
+data/interim/calibration/forecast/exclude_2022-2023-*/reference_date-*
 
 ## Hyperoptimisation
 data/interim/calibration/incremental_forecast/*/*/
